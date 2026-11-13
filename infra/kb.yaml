@@ -1,0 +1,171 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  GDE Project 2 - Knowledge Base for the Repair Triage Assistant.
+  S3 bucket (kb/ documents) -> Bedrock Knowledge Base (Titan Text Embeddings V2)
+  -> S3 Vectors index. KB ID published to SSM Parameter Store for the app.
+  Nothing account-specific: deploy the same template to the class or personal account.
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: gde-project2
+  EmbeddingModelId:
+    Type: String
+    Default: amazon.titan-embed-text-v2:0
+    Description: Embedding model (must be enabled in this region).
+  EmbeddingDimensions:
+    Type: Number
+    Default: 1024
+    AllowedValues: [256, 512, 1024]
+  ChunkMaxTokens:
+    Type: Number
+    Default: 200
+    Description: Fixed-size chunk length in tokens (decision D16).
+  ChunkOverlapPercentage:
+    Type: Number
+    Default: 20
+    MinValue: 1
+    MaxValue: 99
+
+Resources:
+  # ---------------------------------------------------------------- documents
+  DocsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: {Status: Suspended}
+      Tags:
+        - {Key: project, Value: !Ref ProjectTag}
+
+  # ---------------------------------------------------------------- vectors
+  VectorBucket:
+    Type: AWS::S3Vectors::VectorBucket
+    Properties:
+      VectorBucketName: !Sub "${ProjectTag}-vectors-${AWS::AccountId}"
+
+  VectorIndex:
+    Type: AWS::S3Vectors::Index
+    Properties:
+      VectorBucketArn: !GetAtt VectorBucket.VectorBucketArn
+      IndexName: policy-index
+      DataType: float32
+      Dimension: !Ref EmbeddingDimensions
+      DistanceMetric: cosine
+      MetadataConfiguration:
+        # Bedrock stores the chunk text and its own metadata on each vector. Filterable
+        # metadata is size-limited, so these two keys are marked non-filterable.
+        NonFilterableMetadataKeys:
+          - AMAZON_BEDROCK_TEXT
+          - AMAZON_BEDROCK_METADATA
+
+  # ---------------------------------------------------------------- KB role
+  KnowledgeBaseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {"aws:SourceAccount": !Ref "AWS::AccountId"}
+      Policies:
+        - PolicyName: kb-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Embed
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${EmbeddingModelId}"
+              - Sid: ReadDocuments
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${DocsBucket.Arn}/kb/*"
+              - Sid: ListDocuments
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt DocsBucket.Arn
+              - Sid: Vectors
+                Effect: Allow
+                Action:
+                  - s3vectors:PutVectors
+                  - s3vectors:GetVectors
+                  - s3vectors:DeleteVectors
+                  - s3vectors:QueryVectors
+                  - s3vectors:GetIndex
+                Resource: !GetAtt VectorIndex.IndexArn
+      Tags:
+        - {Key: project, Value: !Ref ProjectTag}
+
+  # ---------------------------------------------------------------- KB
+  KnowledgeBase:
+    Type: AWS::Bedrock::KnowledgeBase
+    Properties:
+      Name: !Sub "${ProjectTag}-policy-kb"
+      Description: Riverside Homes repairs policy and GOV.UK Awaab's Law guidance
+      RoleArn: !GetAtt KnowledgeBaseRole.Arn
+      KnowledgeBaseConfiguration:
+        Type: VECTOR
+        VectorKnowledgeBaseConfiguration:
+          EmbeddingModelArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${EmbeddingModelId}"
+          EmbeddingModelConfiguration:
+            BedrockEmbeddingModelConfiguration:
+              Dimensions: !Ref EmbeddingDimensions
+              EmbeddingDataType: FLOAT32
+      StorageConfiguration:
+        Type: S3_VECTORS
+        S3VectorsConfiguration:
+          IndexArn: !GetAtt VectorIndex.IndexArn
+      Tags:
+        project: !Ref ProjectTag
+
+  DataSource:
+    Type: AWS::Bedrock::DataSource
+    Properties:
+      KnowledgeBaseId: !Ref KnowledgeBase
+      Name: policy-documents
+      # Removing the data source (stack delete) also removes its vectors.
+      DataDeletionPolicy: DELETE
+      DataSourceConfiguration:
+        Type: S3
+        S3Configuration:
+          BucketArn: !GetAtt DocsBucket.Arn
+          InclusionPrefixes: ["kb/"]
+      VectorIngestionConfiguration:
+        ChunkingConfiguration:
+          ChunkingStrategy: FIXED_SIZE
+          FixedSizeChunkingConfiguration:
+            MaxTokens: !Ref ChunkMaxTokens
+            OverlapPercentage: !Ref ChunkOverlapPercentage
+
+  # ---------------------------------------------------------------- config for the app
+  KnowledgeBaseIdParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${ProjectTag}/kb-id"
+      Type: String
+      Value: !Ref KnowledgeBase
+      Description: Bedrock Knowledge Base ID read by the triage app
+      Tags:
+        project: !Ref ProjectTag
+
+Outputs:
+  DocsBucketName:
+    Value: !Ref DocsBucket
+  KnowledgeBaseId:
+    Value: !Ref KnowledgeBase
+  DataSourceId:
+    Value: !GetAtt DataSource.DataSourceId
+  VectorBucketName:
+    Value: !Sub "${ProjectTag}-vectors-${AWS::AccountId}"
+  KnowledgeBaseIdParameter:
+    Value: !Ref KnowledgeBaseIdParameter

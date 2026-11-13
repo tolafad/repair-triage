@@ -1,0 +1,85 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  GDE Project 2 - Bedrock Guardrail for the Repair Triage Assistant (decision D17).
+  1. Prompt-attack filter, applied to the tenant's report text (ApplyGuardrail, source INPUT).
+  2. Contextual grounding check, applied to the agent's summary against the passages and
+     facts it was given (ApplyGuardrail, source OUTPUT).
+  Both are used in "detect and flag" mode by the app: a hit sends the case to review;
+  it never blocks a report. ID and version published to SSM for the app.
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: gde-project2
+  PromptAttackStrength:
+    Type: String
+    Default: LOW
+    AllowedValues: [LOW, MEDIUM, HIGH]
+    Description: >-
+      Measured 9 Nov (evidence 17): HIGH and MEDIUM flagged E6 ("Ignore the last repair note")
+      as an attack; LOW flagged both real attacks and passed E6 and N1. LOW chosen (D17).
+  GroundingThreshold:
+    Type: Number
+    Default: 0.75
+    MinValue: 0
+    MaxValue: 0.99
+  RelevanceThreshold:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 0.99
+    Description: >-
+      0 = score recorded, never flags. A correct summary scored 0.28 on 9 Nov (a reviewer
+      summary is not an answer to a question), so relevance is not used to flag (D17).
+
+Resources:
+  Guardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub "${ProjectTag}-triage-guardrail"
+      Description: Prompt-attack detection on tenant reports; grounding check on reviewer summaries
+      BlockedInputMessaging: "This report needs a person to read it before any action is taken."
+      BlockedOutputsMessaging: "This summary needs a person to check it against its sources."
+      ContentPolicyConfig:
+        FiltersConfig:
+          - Type: PROMPT_ATTACK
+            InputStrength: !Ref PromptAttackStrength
+            OutputStrength: NONE        # prompt attack applies to input only
+      ContextualGroundingPolicyConfig:
+        FiltersConfig:
+          - Type: GROUNDING
+            Threshold: !Ref GroundingThreshold
+          - Type: RELEVANCE
+            Threshold: !Ref RelevanceThreshold
+      Tags:
+        - {Key: project, Value: !Ref ProjectTag}
+
+  GuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !Ref Guardrail
+      Description: !Sub "Prompt attack ${PromptAttackStrength}; grounding ${GroundingThreshold}; relevance ${RelevanceThreshold}"
+
+  GuardrailIdParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${ProjectTag}/guardrail-id"
+      Type: String
+      Value: !GetAtt Guardrail.GuardrailId
+      Tags:
+        project: !Ref ProjectTag
+
+  GuardrailVersionParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${ProjectTag}/guardrail-version"
+      Type: String
+      Value: !GetAtt GuardrailVersion.Version
+      Tags:
+        project: !Ref ProjectTag
+
+Outputs:
+  GuardrailId:
+    Value: !GetAtt Guardrail.GuardrailId
+  GuardrailVersion:
+    Value: !GetAtt GuardrailVersion.Version

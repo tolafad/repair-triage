@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}New report{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>New repair report</h1>
+  <p class="muted">Enter the tenant's report in their own words. The triage takes about 10 to 30 seconds.</p>
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ url_for('create_case') }}" enctype="multipart/form-data" id="report">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Property reference
+      <input name="property_ref" placeholder="RH-12345" value="{{ form.property_ref or '' }}" required
+             pattern="[Rr][Hh]-[0-9]{5}" title="Looks like RH-12345"></label>
+    <label>What is the problem?
+      <textarea name="text" rows="6" required minlength="10" maxlength="5000"
+                placeholder="e.g. Water is coming through the bathroom ceiling into a bucket.">{{ form.text or '' }}</textarea></label>
+    <label>Photos <span class="muted">(optional, up to {{ max_photos }}, JPEG, PNG or WebP, under 5 MB each)</span>
+      <input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+    <button class="primary" type="submit" id="go">Triage report</button>
+    <p class="working" id="working" hidden>Working: reading the report, checking photos, looking up the policy…</p>
+  </form>
+</section>
+<script>
+  document.getElementById("report").addEventListener("submit", function () {
+    document.getElementById("go").disabled = true;
+    document.getElementById("working").hidden = false;
+  });
+</script>
+{% endblock %}

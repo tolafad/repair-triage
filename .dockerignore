@@ -1,0 +1,7 @@
+# Only app/, data/bank-holidays.json, tests/seed/ and requirements.txt go into the image.
+**
+!requirements.txt
+!app/
+!data/bank-holidays.json
+!tests/seed/properties.json
+**/__pycache__

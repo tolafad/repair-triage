@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Review queue{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>{{ "All cases" if show_all else "Review queue" }}</h1>
+  <a href="{{ url_for('queue', all=None if show_all else '1') }}">{{ "Open cases only" if show_all else "Show all cases" }}</a>
+</div>
+{% if not rows %}
+  <p class="muted">No cases {{ "yet" if show_all else "waiting" }}.</p>
+{% else %}
+<div class="queue-wrap"><table class="queue">
+  <thead><tr><th>Priority</th><th>Status</th><th>Property</th><th>Report</th><th>Deadline</th><th>Flags</th></tr></thead>
+  <tbody>
+  {% for row in rows %}{% set c = row.c %}
+    <tr>
+      <td><span class="pri p{{ c.priority or 'x' }}">{{ ('P%d' % c.priority) if c.priority else ('?' if c.status == 'manual_triage' else 'Ref') }}</span></td>
+      <td><span class="status s-{{ c.status }}">{{ status_label(c.status) }}</span></td>
+      <td>{{ c.property_ref }}</td>
+      <td><a href="{{ url_for('case', case_id=c.id) }}">{{ c.text[:90] }}{{ '…' if c.text|length > 90 }}</a></td>
+      <td>{{ row.deadline }}</td>
+      <td>{{ row.reasons or '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

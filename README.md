@@ -1,0 +1,137 @@
+# Repair Triage Assistant
+
+GDE AI Engineering course, Project 2 · Tola Fadahunsi · November 2026
+
+A staff tool for the repairs officers of a UK social landlord. A tenant's repair report (their own words, up to three photos) goes in. Out comes a triage case for a person to decide: the **priority and legal deadline**, the **hazards found in the text and photos**, a **summary that cites the policy it relies on**, the **questions to ask the tenant**, and **why a person needs to look**. The officer approves or overrides.
+
+The landlord, **Riverside Homes, is fictional** and so are its tenants and homes. The law is real: Awaab's Law sets deadlines for social landlords in England (emergency hazards made safe within 24 hours, significant hazards investigated within 10 working days).
+
+**Demo video (about 8 min):** `GDEProject2.mp4` in this folder · **Architecture:** `docs/architecture.png` · **Evaluation:** `docs/evaluation.md` · **Cost and cleanup:** `docs/cost-estimate.md`
+
+![Architecture](docs/architecture.png)
+
+## The one design rule
+
+**The model reads and explains; code decides.** Priority and deadlines come from the landlord's rules written in Python (`app/rules/`), tested without any model. The model extracts facts, reads photos and writes the explanation; code then removes any priority, date or timescale in that explanation that the rules did not produce, and any citation to a passage that was never retrieved. A photo can raise a priority but never lower it.
+
+## How a report is processed
+
+A LangGraph workflow (`app/workflow.py`, drawn in `docs/workflow.png`). Green steps in the diagram are code, orange steps use the model.
+
+| Step | What happens | Code |
+|---|---|---|
+| 1. Validate | File type checked from the bytes (not the name), 5 MB and 3-photo limits, text length, property reference must exist. Bad input never reaches a model, so it costs nothing | `app/validation.py` |
+| 2. Prompt-attack check | Bedrock Guardrail on the tenant's text. **Flags for a person; never blocks**, so a real emergency written with "ignore your instructions" in it is not lost | `app/guard.py` |
+| 3. Extract | Claude Haiku 4.5 turns the report into structured facts (forced tool call, pydantic-validated). "Not a repair" stops here | `app/extraction.py`, `app/prompts/extraction_v2.md` |
+| 4. Photos | Haiku reads each photo: matches the report? quality? hazards seen? | `app/vision.py`, `app/prompts/vision_v2.md` |
+| 5. Rules | Priority P1 to P5 from policy RHP-1 to 15; Awaab's Law Phase 1 or 2 by report date; working days with England and Wales bank holidays | `app/rules/` |
+| 6. Agent | Haiku with three tools: `search_policy` (Knowledge Base), `get_property_history` (bound to this case, takes no ID), `submit_summary`. At most 3 searches, enforced in code | `app/agent.py`, `app/prompts/agent_v2.md` |
+| 7. Checks | Sentences with a priority, date or timescale the rules didn't produce are removed (and listed for the officer); citations must be retrieved passages; a Guardrail grounding score is recorded | `app/checks.py`, `app/guard.py` |
+
+Every case ends in one of: `rejected` (form shown again, nothing stored), `not_a_repair`, `triaged`, `needs_review`, or `manual_triage` (the AI service failed after 4 attempts; the case is kept for a person).
+
+## Knowledge Base sources
+
+| Document | Source |
+|---|---|
+| Awaab's Law Phase 1 guidance (timeframes for repairs; in force from 27 Oct 2025) | GOV.UK, MHCLG, Open Government Licence v3.0 |
+| Awaab's Law Phase 2 guidance (from 30 Nov 2026; adds excess cold, electrical, fire and other hazards) | GOV.UK, MHCLG, Open Government Licence v3.0 |
+| Awaab's Law Phase 2: guidance to support triaging of hazards (scenarios, vulnerability) | GOV.UK, MHCLG, Open Government Licence v3.0 |
+| Riverside Homes repairs policy, RHP-1 to 15 (fictional, written for this project) | Own work |
+
+Links, download steps and the facts the code relies on: `kb/README.md`. The policy is split into one file per section at build time (`tools/build_kb.py`), so citations name the section ("Riverside Homes repairs policy, RHP-8").
+
+## Technology choices
+
+| Choice | Why |
+|---|---|
+| **Python 3.12, Flask, gunicorn** | Fastest route to a working app in one week; boto3 and LangGraph are Python-first. A Spring Boot rebuild is planned separately |
+| **Claude Haiku 4.5 on Bedrock**, EU inference profile `eu.anthropic.claude-haiku-4-5-20251001-v1:0` | Cheapest current Claude model that reads images; reliable forced tool use for structured output. Claude 5.x was not enabled for these accounts (D6). The EU profile keeps tenant data in Europe (D13) |
+| **Bedrock Knowledge Base on S3 Vectors**, Titan Text Embeddings V2 | Managed retrieval with sources and page numbers; S3 Vectors avoids OpenSearch Serverless's standing cost (D4, D16) |
+| **LangGraph** (LangSmith tracing off) | The workflow as an explicit graph with early exits; reuses the course's LangGraph exercises. Traces stay in the AWS account in London (D7) |
+| **Bedrock Guardrails** via `ApplyGuardrail` | Prompt-attack detection and grounding scores without a second model call (D17) |
+| **EC2 + Docker** | Simplest hosting for a synchronous web app; one container image runs the same locally and on AWS |
+| **DynamoDB + S3** | Cases (one item each, conditional write for decisions) and photos; no standing cost |
+| **CloudFormation + PowerShell scripts** | The whole stack rebuilds or disappears with one command per stack; nothing account-specific in the code (D11) |
+
+All decisions with their reasons: `docs/PLAN.md` section 4 (D1 to D17).
+
+## Repository layout
+
+```
+app/            web app (web.py, templates/, static/), workflow, model steps, prompts/, rules/, store.py
+infra/          CloudFormation templates and deploy/teardown scripts (kb, guardrail, app, account budget)
+kb/             Knowledge Base source documents (policy + 3 GOV.UK PDFs)
+tests/unit/     187 unit tests (no AWS, no model calls)
+tests/cases.json  32 end-to-end cases run against the real model by tools/triage_local.py
+tests/photos/   test photos (AI-generated, see SOURCES.md) and generated bad files
+tools/          triage_local.py (test runner), build_kb.py, check_*.py smoke tests, draw_workflow.py
+data/           GOV.UK bank holidays (England and Wales)
+docs/           plan and decisions, test plan, evaluation, cost estimate, architecture, build guides
+evidence/       NOT in this repo (git-ignored): local test-run output, see note below
+```
+
+### About `evidence/`
+
+The docs cite files such as `evidence/18-full-run-2.txt` and `evidence/27-teardown.png`. That folder is **not included in this repository**. It holds output from my own test runs (run transcripts and screenshots from the AWS console and terminal), which contain account identifiers, local paths and IP addresses, so it is git-ignored.
+
+To reproduce it, run the test cases yourself and capture the output: `uv run python tools/triage_local.py --all` runs the 32 cases in `tests/cases.json` (this calls the real model and costs about $0.40), and you can save the console output or take screenshots into a local `evidence/` folder. Your results will differ in wording, token counts and cost from the numbers quoted in the docs.
+
+## Run it locally
+
+Needs: Windows PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI with a **named profile** for an account that has Bedrock access to Claude Haiku 4.5 in eu-west-2, and the Knowledge Base and Guardrail deployed (next section). No keys go in the project: boto3 reads the profile.
+
+```powershell
+uv sync                                   # installs the locked dependencies into .venv
+uv run pytest -q                          # 187 passed; no AWS needed
+
+$env:AWS_PROFILE = "personal"             # your profile name
+uv run python tools\triage_local.py --case N2          # one case end to end, saved to runs\
+uv run python tools\triage_local.py --all              # all 32 cases, about $0.40
+
+$env:APP_PASSWORD = "choose-a-demo-password"
+uv run flask --app "app.web:create_default_app()" run  # http://127.0.0.1:5000
+```
+
+Locally, cases are stored in `runs\web` (SQLite and a photo folder, git-ignored). The Knowledge Base and Guardrail IDs are read from SSM Parameter Store, where their stacks publish them; set `KB_ID`, `GUARDRAIL_ID` and `GUARDRAIL_VERSION` to override.
+
+## Deploy to AWS
+
+Everything is CloudFormation in **eu-west-2**, tagged `project=gde-project2`. Each script asks you to confirm the account before changing anything.
+
+**Once per account (manual):** enable Bedrock model access for Claude Haiku 4.5 and submit Anthropic's use-case form; set up cost alerts with `infra\setup-account-guardrails.ps1` (`docs/aws-account-setup.md`).
+
+```powershell
+.\infra\deploy-kb.ps1        -AwsProfile personal   # S3 docs bucket, S3 Vectors, Knowledge Base; ingests and checks retrieval
+.\infra\deploy-guardrail.ps1 -AwsProfile personal   # Guardrail; checks two attacks are flagged and two reports are not
+.\infra\deploy-app.ps1       -AwsProfile personal   # needs Docker Desktop running
+```
+
+`deploy-app.ps1` runs the unit tests, finds your public IP and the default VPC, builds and pushes the image to ECR, asks once for a sign-in password (stored as an SSM SecureString), deploys `infra/app.yaml` and waits until `/health` reports the new version. It prints the URL. Re-run it to deploy a new version or after your IP changes (the security group allows that one address only).
+
+What `infra/app.yaml` creates: one EC2 t3.small running the container (IMDSv2, encrypted disk, no SSH; Session Manager instead); a security group allowing port 80 from your IP and HTTPS outbound only; a least-privilege IAM role (this model, this Knowledge Base, this Guardrail, this table and bucket prefix, this image, this log group); the DynamoDB cases table; a private, encrypted, TLS-only uploads bucket that deletes photos after 90 days; and a CloudWatch log group (14 days).
+
+## Clean up
+
+```powershell
+.\infra\teardown-app.ps1       -AwsProfile personal   # type DELETE; empties the bucket, deletes the stack, ECR repo and app secrets
+.\infra\teardown-guardrail.ps1 -AwsProfile personal
+.\infra\teardown-kb.ps1        -AwsProfile personal
+```
+
+`teardown-app.ps1` and `teardown-kb.ps1` finish by listing what is still tagged `project=gde-project2`. The app was torn down on 11 Nov after the demo (`evidence/27-teardown.png`); the Knowledge Base and Guardrail have no meaningful idle cost and were kept. Costs: `docs/cost-estimate.md`.
+
+## Evaluation in one paragraph
+
+32 end-to-end cases (normal, edge, date boundaries, decision probes, reworded robustness cases) with expected outcomes and predictions written before the build; 187 unit tests. Three prompts went from v1 to v2, each for a measured failure (an insecure door read as routine; a bucket drip read as uncontrolled water; the agent restating home details). Full run 2 with everything on passed 23 of 26; the three failures were a test expectation, a lost summary and a grounding flag, all fixed. **Full run 3 on the final code passed 32 of 32**, including the six reworded cases, for $0.42 (`evidence/28-full-run-3.txt`). Two Guardrail settings were chosen by measurement: prompt-attack strength LOW (HIGH and MEDIUM flagged an ordinary report as an attack), and grounding recorded but not used to flag (correct summaries scored anywhere from 0.05 to 0.97). Details, prompt log and limitations: `docs/evaluation.md`.
+
+## Known limitations
+
+- **HTTP, one shared password.** Production would add HTTPS (load balancer + certificate) and per-user sign-in (Cognito). The network lock to one IP is the compensating control for the demo.
+- **Triage runs inside the web request** (10 to 30 s). Production would queue reports and process them in a worker.
+- **Photos are AI-generated** and cleaner than real tenant photos, so photo results may overstate real-world accuracy.
+- **Citations are checked for existence, not meaning**: a cited passage can be real but a weak fit (N2's [S2] cites a kitchen scenario). The officer can open every passage from the case page.
+- **Double submission** is prevented in the browser only (the button disables); there is no server-side idempotency key.
+- **Property records** come from a seed file of three fictional homes, not a housing system.
+- **No CloudWatch alarm** on errors; logs only.
+- **Data retention**: photos expire after 90 days; case records are kept until teardown. A real landlord's UK GDPR retention policy would set this.

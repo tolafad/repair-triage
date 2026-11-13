@@ -1,0 +1,32 @@
+[
+  {
+    "property_ref": "RH-10482",
+    "home": "2-bed flat, 3rd floor",
+    "household": [
+      {"role": "tenant", "age": 34},
+      {"role": "child", "age": 3}
+    ],
+    "repairs": [
+      {"date": "2026-08-14", "category": "damp_mould", "room": "child's bedroom", "work": "Mould wash and anti-fungal paint"}
+    ]
+  },
+  {
+    "property_ref": "RH-20117",
+    "home": "3-bed house",
+    "household": [
+      {"role": "tenant", "age": 41},
+      {"role": "joint tenant", "age": 39}
+    ],
+    "repairs": []
+  },
+  {
+    "property_ref": "RH-30555",
+    "home": "Sheltered flat",
+    "household": [
+      {"role": "tenant", "age": 78}
+    ],
+    "repairs": [
+      {"date": "2026-09-22", "category": "heating_hot_water", "room": "kitchen", "work": "Annual boiler service"}
+    ]
+  }
+]

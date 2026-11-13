@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Case {{ c.id }}{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>Case {{ c.id }}</h1>
+  <span class="status s-{{ c.status }}">{{ status_label(c.status) }}</span>
+</div>
+<p class="muted">Property {{ c.property_ref }}{% if home.home %} · {{ home.home }}{% endif %} · reported {{ wording.reported if wording else c.reported_at[:16].replace('T', ' ') + ' UTC' }}</p>
+
+<div class="grid">
+  <div class="col-main">
+
+    {# ---------- what the rules decided: the facts the officer acts on ---------- #}
+    <section class="card decision">
+      <h2>Priority and deadlines <span class="tag">set by the rules</span></h2>
+      {% if r.decision %}
+        <p class="big"><span class="pri p{{ r.decision.priority or 'x' }}">{{ priority_name(r.decision.priority) }}</span></p>
+        {% if wording.deadline %}<p><strong>{{ wording.deadline }}</strong></p>{% endif %}
+        {% if wording.temporary_heating %}<p><strong>{{ wording.temporary_heating }}</strong></p>{% endif %}
+        {% if r.decision.referral %}<p>Refer to: <strong>{{ r.decision.referral }}</strong></p>{% endif %}
+        {% if r.decision.awaabs_law_applies %}<p class="muted">Awaab's Law applies.</p>{% endif %}
+        <table class="issues">
+          <thead><tr><th>Issue</th><th>Category</th><th>Hazards</th><th>Priority</th><th>Rules</th></tr></thead>
+          <tbody>
+          {% for d in r.decision.issues %}
+            <tr><td>{{ d.issue.description }}</td><td>{{ d.issue.category.replace('_', ' ') }}</td>
+                <td>{{ d.issue.hazards|join(', ') or '—' }}</td>
+                <td>{{ ('P%d' % d.priority) if d.priority else 'referral' }}</td><td>{{ d.rule_refs|join(', ') }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p><strong>No priority set.</strong> {{ r.message }}</p>
+      {% endif %}
+    </section>
+
+    {% if r.review_reasons %}
+    <section class="card warn">
+      <h2>Why a person must look</h2>
+      <ul>{% for reason in r.review_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {# ---------- the reviewer's decision ---------- #}
+    {% if c.decision %}
+    <section class="card done">
+      <h2>{{ "Approved" if c.decision.action == "approve" else "Overridden" }}</h2>
+      <p>By <strong>{{ c.decision.reviewer }}</strong> at {{ c.decision.decided_at.replace('T', ' ') }} UTC.</p>
+      {% if c.decision.action == "override" %}
+        <p>New priority: <strong>{{ priority_name(c.decision.priority) }}</strong></p>
+      {% endif %}
+      {% if c.decision.reason %}<p>Reason: {{ c.decision.reason }}</p>{% endif %}
+      <p class="muted">The AI assessment and the rules' decision are kept unchanged on this page.</p>
+    </section>
+    {% endif %}
+
+    {# ---------- the AI summary, after the code checks ---------- #}
+    <section class="card">
+      <h2>Summary for the officer <span class="tag">AI, checked</span></h2>
+      {% if r.summary %}
+        <p class="summary">{{ r.summary }}</p>
+        {% if r.citations %}
+        <h3>Sources</h3>
+        <ol class="sources">
+          {% for cit in r.citations %}{% set p = passages.get(cit.id) %}
+          <li><details>
+            <summary><strong>[{{ cit.id }}]</strong> {{ cit.source }}{% if cit.page %}, p.{{ cit.page }}{% endif %} · <span class="muted">{{ cit.supports }}</span></summary>
+            {% if p %}<blockquote>{{ p.text }}</blockquote>{% endif %}
+          </details></li>
+          {% endfor %}
+        </ol>
+        {% endif %}
+        {% if r.grounding %}
+        <p class="muted small">Grounding score {{ '%.2f' % r.grounding.score }}: how far the Guardrail found the summary supported by its sources (recorded for the evaluation; it does not flag cases, see D17).</p>
+        {% endif %}
+      {% else %}
+        <p class="muted">No AI summary for this case. {% if r.status == "manual_triage" %}The AI service was unavailable; triage it from the report below.{% else %}Review it from the facts on this page.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    {% if r.questions_for_tenant or r.policy_gaps %}
+    <section class="card">
+      {% if r.questions_for_tenant %}
+      <h2>Ask the tenant</h2>
+      <ul>{% for q in r.questions_for_tenant %}<li>{{ q }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if r.policy_gaps %}
+      <h2>Not covered by the policy</h2>
+      <ul>{% for g in r.policy_gaps %}<li>{{ g }}</li>{% endfor %}</ul>
+      {% endif %}
+    </section>
+    {% endif %}
+    {% if not c.decision and c.status in open_statuses %}
+    <section class="card">
+      <h2>Your decision</h2>
+      <form method="post" action="{{ url_for('decide', case_id=c.id) }}" class="decide">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if c.status != "manual_triage" %}
+        <button class="primary" name="action" value="approve" type="submit">Approve as {{ ('P%d' % r.decision.priority) if r.decision and r.decision.priority else 'referral' }}</button>
+        <p class="muted or">or override:</p>
+        {% endif %}
+        <label>Priority
+          <select name="priority">
+            <option value="">Choose…</option>
+            {% for p, name in priorities %}<option value="{{ p }}">{{ name }}</option>{% endfor %}
+          </select></label>
+        <label>Reason <span class="muted">(required to override)</span>
+          <textarea name="reason" rows="2" maxlength="1000"></textarea></label>
+        <button name="action" value="override" type="submit">Override</button>
+      </form>
+    </section>
+    {% endif %}
+  </div>
+
+  <div class="col-side">
+    <section class="card">
+      <h2>Tenant's report</h2>
+      <p class="report">{{ c.text }}</p>
+    </section>
+
+    {% if c.photos %}
+    <section class="card">
+      <h2>Photos</h2>
+      {% for ph in c.photos %}{% set f = r.photos[loop.index0] if r.photos|length > loop.index0 else None %}
+      <figure>
+        <img src="{{ url_for('photo', case_id=c.id, n=loop.index0) }}" alt="Photo {{ loop.index }} from the tenant">
+        {% if f %}
+        <figcaption>{{ f.summary }}<br>
+          <span class="muted small">Matches report: {{ "yes" if f.matches_description else "no" }} · quality {{ f.image_quality }}{% if f.hazards_seen %} · hazards seen: {{ f.hazards_seen|join(', ') }}{% endif %}</span>
+        </figcaption>
+        {% endif %}
+      </figure>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if home.household %}
+    <section class="card">
+      <h2>Household on record</h2>
+      <ul>{% for m in home.household %}<li>{{ m.role }}{% if m.age %}, {{ m.age }}{% endif %}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>How this was produced</h2>
+      {% if r.checks and r.checks.removed_sentences %}
+      <details open><summary>Removed by the checks ({{ r.checks.removed_sentences|length }})</summary>
+        <ul>{% for s in r.checks.removed_sentences %}<li class="removed">{{ s }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+      <details><summary>Model calls ({{ r.calls|length }}) · ${{ '%.4f' % r.total_cost_usd }}</summary>
+        <table class="calls">
+          {% for call in r.calls %}
+          <tr><td>{{ call.purpose }}</td><td>{{ call.attempts }}×</td><td>{{ call.latency_ms }} ms</td><td>${{ '%.4f' % call.cost_usd }}</td></tr>
+          {% endfor %}
+        </table>
+        <p class="muted small">{{ r.model_id }} · prompts {{ r.prompt_versions.values()|join(', ') }}</p>
+      </details>
+      {% if r.agent_tool_calls %}
+      <details><summary>Agent steps ({{ r.agent_tool_calls|length }})</summary>
+        <ol>{% for t in r.agent_tool_calls %}<li>{{ t.tool }}{% if t.query %}: “{{ t.query }}”{% endif %}</li>{% endfor %}</ol>
+      </details>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

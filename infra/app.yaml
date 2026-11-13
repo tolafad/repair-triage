@@ -1,0 +1,240 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  GDE Project 2 - Repair Triage web app on one EC2 instance (Docker), with its DynamoDB
+  cases table, S3 uploads bucket, CloudWatch log group, least-privilege instance role and a
+  security group open to one IP only. Deployed by infra/deploy-app.ps1; removed by
+  infra/teardown-app.ps1. Depends on the KB stack (kb.yaml) and Guardrail stack
+  (guardrail.yaml): their IDs are read from SSM.
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: gde-project2
+  MyIp:
+    Type: String
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/32$'
+    Description: The only address allowed to reach the app, e.g. 203.0.113.7/32 (the deploy script finds it)
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The account's default VPC (the deploy script finds it); the instance goes in its default subnet
+  ImageRepository:
+    Type: String
+    Description: ECR repository name (created by the deploy script)
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.micro, t3.small]
+  ModelId:
+    Type: String
+    Default: eu.anthropic.claude-haiku-4-5-20251001-v1:0
+  FoundationModel:
+    Type: String
+    Default: anthropic.claude-haiku-4-5-20251001-v1:0
+  LatestAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  KbId:                       # published by kb.yaml
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /gde-project2/kb-id
+  GuardrailId:                # published by guardrail.yaml
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /gde-project2/guardrail-id
+
+Resources:
+  # ---------------- storage ----------------
+  CasesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST          # no standing cost
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: status, AttributeType: S}
+        - {AttributeName: created_at, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: status-index           # the review queue: Query per open status, not a Scan
+          KeySchema:
+            - {AttributeName: status, KeyType: HASH}
+            - {AttributeName: created_at, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+      SSESpecification: {SSEEnabled: true}
+      Tags:
+        - {Key: project, Value: !Ref ProjectTag}
+
+  UploadsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      LifecycleConfiguration:
+        Rules:
+          - Id: delete-tenant-photos-after-90-days   # demo retention; a real policy is the landlord's
+            Status: Enabled
+            Prefix: uploads/
+            ExpirationInDays: 90
+      Tags:
+        - {Key: project, Value: !Ref ProjectTag}
+
+  UploadsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref UploadsBucket
+      PolicyDocument:
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt UploadsBucket.Arn, !Sub "${UploadsBucket.Arn}/*"]
+            Condition: {Bool: {"aws:SecureTransport": "false"}}
+
+  AppLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/${ProjectTag}/app"
+      RetentionInDays: 14
+      Tags:
+        - {Key: project, Value: !Ref ProjectTag}
+
+  # ---------------- identity: what the app may do, and nothing else ----------------
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore   # Session Manager: no SSH key, no port 22
+      Policies:
+        - PolicyName: triage-app
+          PolicyDocument:
+            Statement:
+              - Sid: InvokeTheOneModel     # the EU inference profile and the model it routes to
+                Effect: Allow
+                Action: [bedrock:InvokeModel]
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"
+                  - !Sub "arn:aws:bedrock:*::foundation-model/${FoundationModel}"
+              - Sid: RetrieveFromOurKb
+                Effect: Allow
+                Action: [bedrock:Retrieve]
+                Resource: !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/${KbId}"
+              - Sid: ApplyOurGuardrail
+                Effect: Allow
+                Action: [bedrock:ApplyGuardrail]
+                Resource: !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/${GuardrailId}"
+              - Sid: CasesTable
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:Scan]
+                Resource: [!GetAtt CasesTable.Arn, !Sub "${CasesTable.Arn}/index/*"]
+              - Sid: Photos
+                Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub "${UploadsBucket.Arn}/uploads/*"
+              - Sid: ProjectParameters    # KB ID, Guardrail ID/version, app password, session key, image
+                Effect: Allow
+                Action: [ssm:GetParameter]
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ProjectTag}/*"
+              - Sid: DecryptSecureStringsViaSsmOnly
+                Effect: Allow
+                Action: [kms:Decrypt]
+                Resource: "*"
+                Condition: {StringEquals: {"kms:ViaService": !Sub "ssm.${AWS::Region}.amazonaws.com"}}
+              - Sid: PullTheImage
+                Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource: !Sub "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${ImageRepository}"
+              - Sid: EcrLogin
+                Effect: Allow
+                Action: [ecr:GetAuthorizationToken]
+                Resource: "*"
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${AppLogGroup.Arn}:*"
+      Tags:
+        - {Key: project, Value: !Ref ProjectTag}
+
+  AppInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref AppRole]
+
+  # ---------------- network: one IP in, HTTPS out ----------------
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref VpcId
+      GroupDescription: Repair Triage - HTTP from one IP; outbound HTTPS only (Bedrock, DynamoDB, S3, ECR, SSM, Logs)
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: !Ref MyIp, Description: the demo user only}
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: AWS APIs over HTTPS}
+      Tags:
+        - {Key: project, Value: !Ref ProjectTag}
+
+  # ---------------- the server ----------------
+  AppInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmi
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref AppInstanceProfile
+      SecurityGroupIds: [!GetAtt AppSecurityGroup.GroupId]
+      MetadataOptions:
+        HttpTokens: required             # IMDSv2 only
+        HttpPutResponseHopLimit: 2       # lets the container reach the instance role
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeSize: 10, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          dnf install -y docker
+          systemctl enable --now docker
+          # run-app: (re)starts the container with the image named in SSM. The deploy script
+          # updates that parameter and calls this through SSM Run Command for new versions.
+          cat > /usr/local/bin/run-app <<'SCRIPT'
+          #!/bin/bash
+          set -euo pipefail
+          REGION=${AWS::Region}
+          IMAGE=$(aws ssm get-parameter --region $REGION --name /${ProjectTag}/app-image --query Parameter.Value --output text)
+          aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin ${AWS::AccountId}.dkr.ecr.$REGION.amazonaws.com
+          docker pull "$IMAGE"
+          docker rm -f triage 2>/dev/null || true
+          docker run -d --name triage --restart always -p 80:8000 \
+            --log-driver awslogs --log-opt awslogs-region=$REGION --log-opt awslogs-group=${AppLogGroup} \
+            -e AWS_REGION=$REGION -e STORE=dynamodb \
+            -e CASES_TABLE=${CasesTable} -e UPLOADS_BUCKET=${UploadsBucket} \
+            "$IMAGE"
+          docker image prune -f
+          SCRIPT
+          chmod +x /usr/local/bin/run-app
+          /usr/local/bin/run-app
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectTag}-app"}
+        - {Key: project, Value: !Ref ProjectTag}
+
+Outputs:
+  AppUrl:
+    Value: !Sub "http://${AppInstance.PublicDnsName}"
+  InstanceId:
+    Value: !Ref AppInstance
+  CasesTable:
+    Value: !Ref CasesTable
+  UploadsBucket:
+    Value: !Ref UploadsBucket
+  LogGroup:
+    Value: !Ref AppLogGroup

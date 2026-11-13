@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Repair Triage{% endblock %} · Riverside Homes</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="{{ url_for('submit') }}"><span class="mark">RH</span> Repair Triage</a>
+      {% if reviewer %}
+      <nav>
+        <a href="{{ url_for('submit') }}">New report</a>
+        <a href="{{ url_for('queue') }}">Review queue</a>
+        <form method="post" action="{{ url_for('logout') }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="link" type="submit">Sign out ({{ reviewer }})</button>
+        </form>
+      </nav>
+      {% endif %}
+    </div>
+  </header>
+  <main class="wrap">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}<div class="flash {{ cat }}" role="status">{{ msg }}</div>{% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="wrap foot">Fictional landlord, demo data only. Priorities and deadlines are set by coded rules (RHP-1 to RHP-15); the AI explains them and is checked.</footer>
+</body>
+</html>
