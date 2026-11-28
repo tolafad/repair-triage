@@ -179,7 +179,8 @@ class DocumentSearch:
         found = []
         for i in order[:cfg.top_n]:
             found.append(self._passage(hits[i], record["retrieved"][i]["score"]))
-        record["kept"] = [{"id": p.id, "key": p.uri} for p in found]
+        headings = {h["key"]: h["metadata"].get("heading_path", "") for h in hits}
+        record["kept"] = [{"id": p.id, "key": p.uri, "heading": headings.get(p.uri, "")} for p in found]
         self.trace.append(record)
         return found
 
