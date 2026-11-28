@@ -121,6 +121,12 @@ def create_app(store, runner: Runner, properties: dict[str, dict], users: UserSt
                 "priority_name": lambda p: PRIORITY_NAMES.get(p, "No priority (referral)") if p else "—",
                 "status_label": lambda s: STATUS_LABELS.get(s, s.replace("_", " ").capitalize())}
 
+    @app.errorhandler(404)
+    def not_found(_):
+        # In the app's layout, so the nav shows who is signed in (evidence 39). The same
+        # page whether the thing doesn't exist or belongs to someone else.
+        return render_template("not_found.html"), 404
+
     @app.errorhandler(RequestEntityTooLarge)
     def too_large(_):
         return render_template("submit.html", error="That upload is too large. Photos must be under 5 MB each.",

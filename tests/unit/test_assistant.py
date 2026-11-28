@@ -290,3 +290,13 @@ def test_assistant_pages_need_sign_in(web):
     c = app.test_client()
     for path in ("/assistant", "/settings"):
         assert c.get(path).status_code == 302
+
+
+def test_p2_404_page_shows_who_is_signed_in_and_is_the_same_as_missing(web):
+    app, _ = web
+    anna, ed = signed_in(app, "anna"), signed_in(app, "ed")
+    r = anna.post("/assistant", data={"question": "Anna damp question", "csrf": csrf(anna)})
+    tid = r.headers["Location"].rsplit("/", 1)[-1]
+    theirs, missing = ed.get(f"/assistant/{tid}"), ed.get("/assistant/" + "0" * 32)
+    assert theirs.status_code == missing.status_code == 404 and theirs.data == missing.data
+    assert b"Sign out (ed)" in theirs.data and b"Anna damp question" not in theirs.data
