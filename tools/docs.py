@@ -22,24 +22,12 @@ sys.path.insert(0, str(ROOT))
 
 import boto3  # noqa: E402
 
-from app import config  # noqa: E402
-from app.bedrock import Bedrock  # noqa: E402
-from app.ingest.embed import CachedEmbedder, EmbeddingCache, TitanEmbedder  # noqa: E402
-from app.ingest.index import VectorIndex  # noqa: E402
 from app.ingest.labels import MULTI  # noqa: E402
-from app.ingest.registry import FileStore, Registry  # noqa: E402
-from app.ingest.service import DocumentService  # noqa: E402
-
-RUNS = ROOT / "runs"
+from app.ingest.service import DocumentService, default_document_service  # noqa: E402
 
 
 def service() -> DocumentService:
-    ssm = boto3.client("ssm", region_name=config.AWS_REGION)
-    param = lambda name: ssm.get_parameter(Name=name)["Parameter"]["Value"]  # noqa: E731
-    index = VectorIndex(boto3.client("s3vectors", region_name=config.AWS_REGION),
-                        param("/gde-final/vector-bucket"), param("/gde-final/vector-index"))
-    embedder = CachedEmbedder(TitanEmbedder(), EmbeddingCache(RUNS / "embeddings.sqlite"))
-    return DocumentService(Registry(RUNS / "registry.sqlite"), FileStore(RUNS / "docs"), index, embedder, Bedrock())
+    return default_document_service(ROOT / "runs")
 
 
 def show(result) -> None:

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Repair Triage{% endblock %} · Riverside Homes</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block head %}{% endblock %}
 </head>
 <body>
   <header class="top">
@@ -14,6 +15,7 @@
       <nav>
         <a href="{{ url_for('submit') }}">New report</a>
         <a href="{{ url_for('queue') }}">Review queue</a>
+        {% if 'documents' in config.get('NAV', ()) %}<a href="{{ url_for('documents') }}">Documents</a>{% endif %}
         <form method="post" action="{{ url_for('logout') }}" class="inline">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <button class="link" type="submit">Sign out ({{ reviewer }})</button>

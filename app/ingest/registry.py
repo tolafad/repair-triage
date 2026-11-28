@@ -17,7 +17,8 @@ from app.ingest.metadata import DocumentMeta
 class Registry:
     def __init__(self, path: Path | str):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(path))
+        # Shared by web request threads and the background worker thread.
+        self.conn = sqlite3.connect(str(path), check_same_thread=False)
         self.conn.executescript("""
             CREATE TABLE IF NOT EXISTS documents (doc_id TEXT PRIMARY KEY, meta TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS versions (doc_id TEXT NOT NULL, version INTEGER NOT NULL,
@@ -94,6 +95,21 @@ class FileStore:
     def read(self, doc_id: str, version: int, kind: str) -> bytes | None:
         path = self._path(doc_id, version, kind)
         return path.read_bytes() if path.exists() else None
+
+    def write_pending(self, doc_id: str, data: bytes) -> None:
+        """Metadata of a version waiting for the background worker (one at a time per document)."""
+        path = self.root / doc_id / "pending.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def read_pending(self, doc_id: str) -> bytes | None:
+        path = self.root / doc_id / "pending.json"
+        return path.read_bytes() if path.exists() else None
+
+    def clear_pending(self, doc_id: str) -> None:
+        path = self.root / doc_id / "pending.json"
+        if path.exists():
+            path.unlink()
 
     def delete_document(self, doc_id: str) -> None:
         # Files only: OneDrive can refuse to delete folders mid-sync (CLAUDE.md).

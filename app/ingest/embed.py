@@ -64,7 +64,7 @@ class EmbeddingCache:
     """Key -> vector, in SQLite. Local runs keep it in runs/; the AWS store comes with deployment."""
     def __init__(self, path: Path | str):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(path))
+        self.conn = sqlite3.connect(str(path), check_same_thread=False)  # used by the worker thread
         self.conn.execute("CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 
     def get(self, key: str) -> list[float] | None:

@@ -262,6 +262,31 @@ Modules: `app/ingest/registry.py` (current metadata and version history per `doc
 | M8 | Role checks | `@role_required("editor")` gives **403** to an officer; editor allowed; tested on the document actions in section N | Pass | PASS on a test-only route: officer 403, editor 200; a role change applies on the next request without signing in again. The document routes get the same check in section N. Prediction right |
 | M9 | Existing Project 2 web tests | Pass after moving to per-user sign-in (helper signs in a real test user) | One or two assertions change (the recorded reviewer becomes the username) | PASS: 2 assertions changed as predicted (`test_r1`, `test_r3` now expect the recorded username `ade` / `first`); the wrong-password test now expects "Wrong username or password". 327 tests pass |
 
+## N. Documents page (final project, R2/R6; written 29 Nov before the code)
+
+Routes in `app/web.py` on top of `DocumentService` (section L) and the roles from section M. Templates `documents.html` (list) and `document.html` (one document). Tests in `tests/unit/test_web_documents.py` with the fakes from sections K and L: no AWS.
+
+**Who can do what:** everyone signed in can **see** the list, a document's labels (with `llm`/`human` source), version history and processing log. Only **editors** can upload, replace, correct labels, archive, restore and delete; an officer gets 403 and the page shows no editor buttons.
+
+**Processing runs in the background (F10).** A 180-chunk PDF needs ~180 Titan calls plus a Haiku call (about a minute), longer than a web request should wait. The upload is checked and saved, the document appears at once with state `processing`, a single background worker runs the pipeline, and the page refreshes itself until the state is `ready` or `failed`. A duplicate is detected before any work is queued. Tests run the worker inline. A queue (SQS) and separate worker would be the production design (stated as a limitation, as in the plan).
+
+| ID | Action | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| N1 | Officer opens `/documents` | List of current documents: title, version, status, state, labels, chunks, uploaded by and when; no upload form, no editor buttons | Pass | PASS: officer sees titles, IDs, labels and versions; no upload form; the document page has no Replace, Archive or Delete. Prediction right |
+| N2 | Officer posts to any editor action (upload, replace, labels, archive, restore, delete) | **403**, nothing changed | Pass | PASS for all six editor actions: 403, registry unchanged; signed-out users are sent to /login. Prediction right |
+| N3 | Editor uploads a DOCX | Redirect to the document page; it shows `processing`, then `ready` with labels and chunk count once the worker finishes | One fix likely (state handover between request and worker) | PASS first run with a held worker: the page shows `processing` and refreshes itself, no vectors yet; after the worker runs: `ready`, labels, 3 vectors, no refresh. Prediction (one fix) wrong: the start/finish split of the service (done first, keeping all 23 section L tests green) handled the handover |
+| N4 | Editor uploads the same file again | Message "Duplicate of `<doc_id>` v1", nothing queued | Pass | PASS: "Duplicate of riverside-policy v1", nothing queued. Prediction right |
+| N5 | Upload checks before any work: no file, a `.txt` or `.exe`, an empty file, a file over 10 MB | Clear message on the list page; nothing stored or queued. Type decided from the content (H9), the extension only as a first filter | Pass | PASS: no file, `.txt`, `.exe`, empty and over-10-MB files refused with their own message, nothing stored or queued; a `.docx` that is really text gets "Unsupported file type". Prediction right |
+| N6 | Scanned PDF | Document shows `failed` with the "no text layer" message | Pass | PASS. Prediction right |
+| N7 | Editor replaces a document | Version goes up once the worker finishes; history shows both versions; the old version marked `superseded` | Pass | PASS: v2 current, v1 shown `superseded` in the history. Prediction right |
+| N8 | Editor corrects labels (a form with the fixed values only) | Saved as `human`; shown with a "corrected by a person" marker; a value outside the vocabulary posted by hand gives 400 | Pass | PASS: changed fields saved as `human` and shown "corrected by a person"; unchanged fields keep their source; `phase_9` gives 400 and changes nothing (all values are checked before any is saved). Prediction right |
+| N9 | Archive, then restore | Status shown changes; "archived" documents are listed separately | Pass | PASS after a **test** fix: the test looked for the document ID anywhere on the page and found it in the flash message first; it now looks for the row link. Prediction right for the code |
+| N10 | Delete | Needs the `doc_id` typed into a confirmation box; without it, nothing is deleted; with it, the document leaves the list | Pass | PASS after the same **test** fix as N9. Wrong confirmation: nothing deleted, message shown. Prediction right for the code |
+| N11 | A document title, file name or label log containing `<script>` | Shown as text (Jinja escaping), never run | Pass | PASS: a title containing `<script>alert(1)</script>` is shown escaped. Prediction right |
+| N12 | Every editor action | One JSON log line (`document_uploaded`, `document_replaced`, …) with the username and `doc_id`, no document text | Pass | PASS: `document_uploaded` and `document_archived` lines with `user` and `doc_id`, no document text. Prediction right |
+| N13 | Forms without the CSRF token | 400 (the existing check covers the new forms) | Pass | PASS: archive without the token is 400 and changes nothing. Prediction right |
+| N14 | **Live:** sign in as the editor in a browser, upload a document, see it go from `processing` to `ready`; sign in as an officer and see no editor buttons | Screenshots in `evidence/` | Pass | |
+
 ## Prompt changes log
 
 Each prompt version re-runs **all** of sections A–C (a fix that breaks another case is still a failure; lesson from the Bedrock Flows exercise). Recorded in `docs/evaluation.md`: version, what changed, why, pass count before/after, cost per case before/after.

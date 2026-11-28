@@ -30,7 +30,7 @@ from app.ingest.registry import FileStore, Registry
 
 @dataclass
 class Result:
-    outcome: str        # created | duplicate | replaced | unchanged | updated | archived | restored | deleted | failed
+    outcome: str        # queued | created | duplicate | replaced | unchanged | updated | archived | restored | deleted | failed
     doc_id: str | None
     version: int | None
     message: str
@@ -64,11 +64,6 @@ class DocumentService:
         md = self.files.read(meta.doc_id, meta.version, "md")
         return chunk_markdown(md.decode("utf-8")) if md else []
 
-    def _store_files(self, meta: DocumentMeta, data: bytes, markdown: str) -> None:
-        self.files.write(meta.doc_id, meta.version, "raw", data)
-        self.files.write(meta.doc_id, meta.version, "md", markdown.encode("utf-8"))
-        self.files.write(meta.doc_id, meta.version, "meta", meta.model_dump_json(indent=2).encode("utf-8"))
-
     def _free_doc_id(self, base: str) -> str:
         if self.registry.get(base) is None:
             return base
@@ -87,9 +82,34 @@ class DocumentService:
         self.files.write(meta.doc_id, meta.version, "meta", meta.model_dump_json(indent=2).encode("utf-8"))
         return stats
 
-    # ---------------------------------------------------------------- upload
+    # ---------------------------------------------------------------- upload and replace
+    #
+    # Each runs in two halves so the web page can show progress (F10):
+    #   start_upload / start_replace (in the request): duplicate checks, extraction, saving
+    #     the file, and a "pending" metadata file; the document shows state "processing";
+    #   finish(doc_id) (in the background worker): labels, chunks, embeddings, index sync.
+    # upload() and replace() run both halves at once (command line and tests).
 
     def upload(self, data: bytes, filename: str, user: str) -> Result:
+        started = self.start_upload(data, filename, user)
+        if started.outcome != "queued":
+            return started
+        done = self.finish(started.doc_id)
+        note = started.message.split("processing.", 1)[1].strip()  # e.g. the "use Replace" hint
+        if note:
+            done.message = f"{done.message} {note}"
+        return done
+
+    def replace(self, doc_id: str, data: bytes, filename: str, user: str) -> Result:
+        started = self.start_replace(doc_id, data, filename, user)
+        return self.finish(doc_id) if started.outcome == "queued" else started
+
+    def _queue(self, pending: DocumentMeta, data: bytes, markdown: str) -> None:
+        self.files.write(pending.doc_id, pending.version, "raw", data)
+        self.files.write(pending.doc_id, pending.version, "md", markdown.encode("utf-8"))
+        self.files.write_pending(pending.doc_id, pending.model_dump_json().encode("utf-8"))
+
+    def start_upload(self, data: bytes, filename: str, user: str) -> Result:
         content_hash = hashlib.sha256(data).hexdigest()
         existing = self.registry.find_by_hash(content_hash)
         if existing and existing.state != "failed":
@@ -111,33 +131,22 @@ class DocumentService:
         doc_id = existing.doc_id if existing else self._free_doc_id(base)
         meta = DocumentMeta(doc_id=doc_id, title=title, source=filename, file_type=ex.file_type,
                             content_hash=content_hash, uploaded_by=user, state="processing")
-        calls = CallLog()
-        meta = label_document(self.bedrock, calls, meta, ex.markdown)
-        chunks = chunk_markdown(ex.markdown)
-        meta = meta.model_copy(update={"chunk_count": len(chunks)})
-        try:
-            stats = sync_document(self.index, self.embedder, meta, chunks)
-        except Exception as exc:  # Titan or S3 Vectors: nothing was written (K9)
-            self.registry.put(meta.model_copy(update={"state": "failed", "error": f"Indexing failed: {exc}"}))
-            return Result("failed", doc_id, None, f"Indexing failed: {exc}", calls=calls)
-
-        meta = meta.model_copy(update={"state": "ready", "error": None})
-        self._store_files(meta, data, ex.markdown)
-        self.registry.put(meta)
-        message = f"Created {doc_id} v1 ({len(chunks)} chunks)."
+        self._queue(meta, data, ex.markdown)
+        self.registry.put(meta)  # a new document appears at once, state "processing"
+        message = f"{doc_id} uploaded: processing."
         if doc_id != base:
             message += (f" A document called '{base}' already exists, so this was stored separately;"
                         " use Replace on that document if this is a new version of it.")
-        return Result("created", doc_id, 1, message, stats, calls)
+        return Result("queued", doc_id, 1, message)
 
-    # ---------------------------------------------------------------- replace
-
-    def replace(self, doc_id: str, data: bytes, filename: str, user: str) -> Result:
+    def start_replace(self, doc_id: str, data: bytes, filename: str, user: str) -> Result:
         current = self.registry.get(doc_id)
         if current is None:
             return self._missing(doc_id)
         if current.status == "archived":
             return Result("failed", doc_id, current.version, f"{doc_id} is archived: restore it before replacing it.")
+        if current.state == "processing":
+            return Result("failed", doc_id, current.version, f"{doc_id} is still being processed: try again shortly.")
         content_hash = hashlib.sha256(data).hexdigest()
         if content_hash == current.content_hash and current.state != "failed":
             return Result("unchanged", doc_id, current.version, f"Same file as {doc_id} v{current.version}: no change.")
@@ -145,38 +154,60 @@ class DocumentService:
         if other and other.doc_id != doc_id and other.state != "failed":
             return Result("duplicate", other.doc_id, other.version,
                           f"This file is already {other.doc_id} v{other.version}: {doc_id} not changed.")
-
-        def fail(reason: str) -> Result:
-            message = f"Replacement failed: {reason}. v{current.version} is still in use."
-            self.registry.put(current.model_copy(update={"state": "failed", "error": message}))
-            return Result("failed", doc_id, current.version, message)
-
         try:
             ex = extract(data, filename)
         except ExtractionError as exc:
-            return fail(str(exc))
+            return self._replacement_failed(current, str(exc))
 
-        new = current.model_copy(update={
+        pending = current.model_copy(update={
             "version": current.version + 1, "title": _title(ex, filename), "source": filename,
             "file_type": ex.file_type, "content_hash": content_hash, "uploaded_by": user,
             "uploaded_at": _now(), "status": "active", "state": "processing", "error": None,
             "processing_log": [],
         })
-        calls = CallLog()
-        new = label_document(self.bedrock, calls, new, ex.markdown)  # human fields are kept
-        chunks = chunk_markdown(ex.markdown)
-        new = new.model_copy(update={"chunk_count": len(chunks)})
-        try:
-            stats = sync_document(self.index, self.embedder, new, chunks)
-        except Exception as exc:
-            return fail(f"indexing error: {exc}")
+        self._queue(pending, data, ex.markdown)
+        # The current version stays in use (and in the index) until finish() succeeds.
+        self.registry.put(current.model_copy(update={"state": "processing", "error": None}))
+        return Result("queued", doc_id, current.version, f"{doc_id}: v{pending.version} uploaded, processing.")
 
-        new = new.model_copy(update={"state": "ready"})
-        self._store_files(new, data, ex.markdown)
-        self.registry.supersede(doc_id, current.version)
-        self.registry.put(new)
-        return Result("replaced", doc_id, new.version,
-                      f"{doc_id} is now v{new.version}: {stats.embedded} chunks embedded, "
+    def _replacement_failed(self, current: DocumentMeta, reason: str) -> Result:
+        message = f"Replacement failed: {reason}. v{current.version} is still in use."
+        self.registry.put(current.model_copy(update={"state": "failed", "error": message}))
+        return Result("failed", current.doc_id, current.version, message)
+
+    def finish(self, doc_id: str) -> Result:
+        """The slow half (background worker): label, chunk, embed and sync the pending version."""
+        raw = self.files.read_pending(doc_id)
+        if raw is None:
+            return Result("failed", doc_id, None, f"Nothing pending for {doc_id}.")
+        pending = DocumentMeta.model_validate_json(raw)
+        current = self.registry.get(doc_id)
+        is_new = pending.version == 1
+        markdown = (self.files.read(doc_id, pending.version, "md") or b"").decode("utf-8")
+        calls = CallLog()
+        try:
+            meta = label_document(self.bedrock, calls, pending, markdown)  # human fields are kept
+            chunks = chunk_markdown(markdown)
+            meta = meta.model_copy(update={"chunk_count": len(chunks)})
+            stats = sync_document(self.index, self.embedder, meta, chunks)
+        except Exception as exc:  # Titan or S3 Vectors: sync writes nothing on failure (K9)
+            self.files.clear_pending(doc_id)
+            if is_new or current is None:
+                message = f"Indexing failed: {exc}"
+                self.registry.put(pending.model_copy(update={"state": "failed", "error": message}))
+                return Result("failed", doc_id, None, message, calls=calls)
+            return self._replacement_failed(current, f"indexing error: {exc}")
+
+        meta = meta.model_copy(update={"state": "ready", "error": None})
+        self.files.write(doc_id, meta.version, "meta", meta.model_dump_json(indent=2).encode("utf-8"))
+        if not is_new and current is not None:
+            self.registry.supersede(doc_id, current.version)
+        self.registry.put(meta)
+        self.files.clear_pending(doc_id)
+        if is_new:
+            return Result("created", doc_id, 1, f"Created {doc_id} v1 ({len(chunks)} chunks).", stats, calls)
+        return Result("replaced", doc_id, meta.version,
+                      f"{doc_id} is now v{meta.version}: {stats.embedded} chunks embedded, "
                       f"{stats.deleted} removed, {stats.unchanged} unchanged.", stats, calls)
 
     # ---------------------------------------------------------------- metadata-only changes
@@ -228,3 +259,21 @@ class DocumentService:
         self.files.delete_document(doc_id)
         self.registry.delete(doc_id, user)
         return Result("deleted", doc_id, current.version, f"{doc_id} deleted ({removed} vectors removed).")
+
+
+def default_document_service(runs_dir: str | Path = "runs") -> DocumentService:
+    """The real service: S3 Vectors index named in SSM, Titan with the local embedding cache,
+    Haiku for labels, and the local registry and files under runs/ (DynamoDB and S3 with the
+    deployment). Used by the web app and tools/docs.py."""
+    import boto3
+
+    from app import config
+    from app.ingest.embed import EmbeddingCache, TitanEmbedder
+
+    runs = Path(runs_dir)
+    ssm = boto3.client("ssm", region_name=config.AWS_REGION)
+    param = lambda name: ssm.get_parameter(Name=name)["Parameter"]["Value"]  # noqa: E731
+    index = VectorIndex(boto3.client("s3vectors", region_name=config.AWS_REGION),
+                        param("/gde-final/vector-bucket"), param("/gde-final/vector-index"))
+    embedder = CachedEmbedder(TitanEmbedder(), EmbeddingCache(runs / "embeddings.sqlite"))
+    return DocumentService(Registry(runs / "registry.sqlite"), FileStore(runs / "docs"), index, embedder, Bedrock())

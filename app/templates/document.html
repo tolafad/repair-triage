@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block head %}{% if d.state == 'processing' %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('documents') }}">← All documents</a></p>
+<div class="head-row">
+  <h1>{{ d.title }}</h1>
+  <span class="status s-{{ d.state }}">{{ d.state }}</span>
+</div>
+<p class="muted">{{ d.doc_id }} · v{{ d.version }} · {{ d.status }} · {{ d.file_type | upper }} · {{ d.source }} · {{ d.chunk_count }} chunks ·
+  uploaded by {{ d.uploaded_by }} at {{ d.uploaded_at.replace('T', ' ')[:16] }} UTC</p>
+{% if d.state == 'processing' %}<div class="flash" role="status">Processing: labelling, chunking and embedding. This page refreshes itself.</div>{% endif %}
+{% if d.error %}<div class="flash error" role="alert">{{ d.error }}</div>{% endif %}
+
+<section class="card">
+  <h2>Labels</h2>
+  <p class="muted">Proposed by the model from a fixed list; a person's correction is never overwritten by re-labelling.</p>
+  <table class="queue">
+    {% for field in ['category', 'awaab_phase', 'hazards', 'topics', 'repair_categories'] %}
+    {% set value = d.labels[field] %}
+    <tr>
+      <th>{{ field.replace('_', ' ') }}</th>
+      <td>{% if value is string %}{{ value }}{% elif value %}{{ value | join(', ') }}{% else %}—{% endif %}</td>
+      <td class="muted">{% if d.label_source.get(field) == 'human' %}corrected by a person{% elif d.label_source.get(field) == 'llm' %}model{% else %}not set{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  {% if can_edit and d.state != 'processing' %}
+  <details>
+    <summary>Correct labels</summary>
+    <form method="post" action="{{ url_for('correct_labels', doc_id=d.doc_id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      {% for field, values in single.items() %}
+      <label>{{ field.replace('_', ' ') }}
+        <select name="{{ field }}" required>
+          {% for v in values %}<option value="{{ v }}" {{ 'selected' if d.labels[field] == v }}>{{ v }}</option>{% endfor %}
+        </select></label>
+      {% endfor %}
+      {% for field, values in multi.items() %}
+      <fieldset><legend>{{ field.replace('_', ' ') }}</legend>
+        {% for v in values %}
+        <label class="inline"><input type="checkbox" name="{{ field }}" value="{{ v }}" {{ 'checked' if v in d.labels[field] }}> {{ v }}</label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+      <button class="primary" type="submit">Save corrections</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+{% if can_edit and d.state != 'processing' %}
+<section class="card">
+  <h2>Change this document</h2>
+  {% if d.status == 'archived' %}
+    <form method="post" action="{{ url_for('restore_document', doc_id=d.doc_id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button type="submit">Restore</button> <span class="muted">Makes it searchable again (no re-embedding).</span>
+    </form>
+  {% else %}
+    <form method="post" action="{{ url_for('replace_document', doc_id=d.doc_id) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Replace with a new version (PDF or .docx, up to 10 MB)
+        <input type="file" name="file" accept=".pdf,.docx" required></label>
+      <button type="submit">Replace</button>
+      <span class="muted">Only changed sections are re-embedded; the old version stays in the history.</span>
+    </form>
+    <form method="post" action="{{ url_for('archive_document', doc_id=d.doc_id) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button type="submit">Archive</button> <span class="muted">Stops it being searched; keeps everything.</span>
+    </form>
+  {% endif %}
+  <form method="post" action="{{ url_for('delete_document', doc_id=d.doc_id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>To delete, type <code>{{ d.doc_id }}</code>
+      <input name="confirm" autocomplete="off"></label>
+    <button class="danger" type="submit">Delete</button>
+    <span class="muted">Removes its vectors and files; a record of the deletion is kept.</span>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>History</h2>
+  <table class="queue">
+    <thead><tr><th>Version</th><th>Status</th><th>File</th><th>Uploaded by</th><th>When (UTC)</th><th>Chunks</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr><td>v{{ h.version }}</td><td>{{ h.status }}</td><td>{{ h.source }}</td><td>{{ h.uploaded_by }}</td>
+          <td>{{ h.uploaded_at.replace('T', ' ')[:16] }}</td><td>{{ h.chunk_count }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if d.processing_log %}
+<section class="card">
+  <h2>Processing log</h2>
+  <ul>{% for line in d.processing_log %}<li>{{ line }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

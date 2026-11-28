@@ -36,6 +36,7 @@ from app.checks import PRIORITY_NAMES, decision_wording
 from app.rules.phases import to_uk
 from app.store import OPEN, AlreadyDecided, CaseNotFound, new_case_id
 from app.users import SignInFailed, UserStore
+from app.web_documents import register_document_routes
 from app.validation import MAX_PHOTOS, detect_image_format
 
 # Accept up to 25 MB per request so an oversized photo reaches the validator and gets its
@@ -61,7 +62,9 @@ Runner = Callable[[str, str, list[tuple[str, bytes]], datetime], object]
 
 
 def create_app(store, runner: Runner, properties: dict[str, dict], users: UserStore,
-               secret_key: str | None = None) -> Flask:
+               secret_key: str | None = None, documents=None, worker=None) -> Flask:
+    """documents: a DocumentService (the Documents page is only added when given);
+    worker: anything with submit(fn, *args), running document processing off the request."""
     if users is None:
         raise RuntimeError("A user store is required (per-user sign-in, F5).")
     app = Flask(__name__)
@@ -247,6 +250,10 @@ def create_app(store, runner: Runner, properties: dict[str, dict], users: UserSt
         flash("Approved." if action == "approve" else "Override saved.", "ok")
         return redirect(url_for("case", case_id=case_id))
 
+    # ---- documents (R2, R6): everyone views, editors change ---------------------------
+    if documents is not None:
+        register_document_routes(app, documents, worker, login_required, role_required)
+
     @app.get("/health")
     def health():
         # The image tag, so the deploy script can tell the new version is the one serving.
@@ -276,8 +283,14 @@ def create_default_app() -> Flask:
     else:
         store = LocalStore(config.LOCAL_STORE_DIR)
     users = UserStore(config.USERS_DB)  # DynamoDB with the deployment
+    # Documents page (R2, R6): one background thread processes uploads (F10); a queue and a
+    # separate worker would be the production design.
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.ingest.service import default_document_service
     return create_app(store, runner, properties, users,
-                      secret_key=os.environ.get("FLASK_SECRET_KEY") or secret_key_parameter())
+                      secret_key=os.environ.get("FLASK_SECRET_KEY") or secret_key_parameter(),
+                      documents=default_document_service(), worker=ThreadPoolExecutor(max_workers=1))
 
 
 def secret_key_parameter() -> str | None:
