@@ -7,7 +7,7 @@ from botocore.exceptions import ClientError
 from app.bedrock import Bedrock, BedrockRequestRejected, CallLog
 from app.ingest.embed import TitanEmbedder
 from app.ingest.index import VectorIndex
-from app.retrieval import (BASELINE, IMPROVED, RERANK_TOOL, DocumentSearch, Reranker, phase_filter,
+from app.retrieval import (BASELINE, CONFIGS, IMPROVED, IMPROVED_K10, RERANK_TOOL, DocumentSearch, Reranker, phase_filter,
                            source_name)
 from tests.unit.fakes import FakeTitan, ScriptedClient, tool_call
 
@@ -194,3 +194,11 @@ def test_empty_index_returns_nothing_without_rerank_call():
     client = ScriptedClient()
     search, _, log, _ = make_search([], client=client)
     assert search.search("q") == [] and client.requests == []
+
+
+def test_improved_k10_retrieves_10_and_reranks_them():
+    search, q, _, _ = make_search(items(), scores([0.5] * 10), config=IMPROVED_K10)
+    assert len(search.search("q")) == 4
+    assert q.requests[0]["topK"] == 10 and "filter" in q.requests[0]
+    assert len(search.trace[0]["rerank"]) == 10
+    assert set(CONFIGS) == {"baseline", "improved", "improved-k10"}

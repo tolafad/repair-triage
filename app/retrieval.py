@@ -14,7 +14,8 @@ don't change. Per search:
 Every search leaves a trace record (R4, R5).
 
 Configurations (F12): "baseline" = vector top TOP_N, no filter, no rerank;
-"improved" = filter + retrieve RETRIEVE_K + rerank to TOP_N.
+"improved" = filter + retrieve RETRIEVE_K + rerank to TOP_N; "improved-k10" = the same
+retrieving 10 (half the rerank cost).
 """
 from __future__ import annotations
 
@@ -53,7 +54,10 @@ class SearchConfig:
 
 BASELINE = SearchConfig("baseline", use_filter=False, rerank=False, retrieve_k=TOP_N)
 IMPROVED = SearchConfig("improved", use_filter=True, rerank=True, retrieve_k=RETRIEVE_K)
-CONFIGS = {c.name: c for c in (BASELINE, IMPROVED)}
+# Half the rerank input (about half the rerank cost): measured against "improved" in the
+# evaluation to see whether retrieving 20 earns its cost (decided 29 Nov, plan section 9).
+IMPROVED_K10 = SearchConfig("improved-k10", use_filter=True, rerank=True, retrieve_k=10)
+CONFIGS = {c.name: c for c in (BASELINE, IMPROVED, IMPROVED_K10)}
 
 
 class ChunkScore(BaseModel):
