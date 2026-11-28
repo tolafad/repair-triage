@@ -40,7 +40,7 @@ PATTERNS = [
     (re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+"), "[EMAIL]"),
     (re.compile(r"\bRH-?\d{3,6}\b", re.I), "[PROPERTY]"),
     (re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b", re.I), "[POSTCODE]"),
-    (re.compile(r"(?<!\w)(?:\+44\s?|0)(?:\d[\s\-]?){9,10}\b"), "[PHONE]"),
+    (re.compile(r"(?<!\w)(?:\+44\s?|0)\d(?:[\s\-]?\d){8,9}\b"), "[PHONE]"),   # separators only between digits
     (re.compile(rf"\b(Mr|Mrs|Ms|Miss|Mx|Dr)\.?\s+{_NAME}"), r"\1 [NAME]"),
     (re.compile(rf"\b((?:[Mm]y name is|[Mm]y name's|I'm|I am|[Tt]his is|[Ss]igned)\s+){_NAME}"), r"\1[NAME]"),
 ]

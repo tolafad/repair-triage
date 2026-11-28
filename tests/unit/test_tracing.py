@@ -271,3 +271,9 @@ def test_q10_broken_client_object_never_breaks_the_work():
         result = 2 + 2
         span.end({"r": result})
     assert result == 4
+
+
+def test_q11_phone_mask_keeps_the_following_space():
+    # Seen live in evidence/40: "call me on [PHONE]or [EMAIL]" (the pattern took the space).
+    assert mask_text("call me on 07700 900123 or email") == "call me on [PHONE] or email"
+    assert mask_text("ring 07700-900-123.") == "ring [PHONE]."
