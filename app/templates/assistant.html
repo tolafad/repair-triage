@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Policy assistant{% endblock %}
+{% block content %}
+<div class="head-row">
+  <h1>Policy assistant</h1>
+  <span class="muted">Questions about the Riverside repairs policy and Awaab's Law guidance. Answers cite the documents; conversation history is never used as evidence.</span>
+</div>
+
+<div class="assistant-grid">
+<aside class="card">
+  <h2>Your threads</h2>
+  <p><a href="{{ url_for('assistant_home') }}">+ New question</a></p>
+  {% if threads %}<ul class="threads">
+    {% for t in threads %}<li{% if thread and t.id == thread.id %} class="current"{% endif %}><a href="{{ url_for('assistant_thread', thread_id=t.id) }}">{{ t.title }}</a><br><span class="muted">{{ t.created_at.replace('T', ' ')[:16] }} UTC</span></li>{% endfor %}
+  </ul>{% else %}<p class="muted">No threads yet.</p>{% endif %}
+  <p class="muted"><a href="{{ url_for('settings') }}">Preferences and clear memory</a></p>
+</aside>
+
+<section>
+  {% if thread and thread.summary %}
+  <div class="card muted"><strong>Earlier in this thread (summary, not evidence):</strong> {{ thread.summary }}</div>
+  {% endif %}
+  {% for t in turns %}
+  <article class="card turn">
+    <p><strong>You:</strong> {{ t.question }}</p>
+    {% if t.standalone != t.question %}<p class="muted">Searched as: {{ t.standalone }}</p>{% endif %}
+    <p><strong>Assistant:</strong> {{ t.answer }}</p>
+    {% if t.not_covered %}<p class="flash error">The documents don't cover this.</p>{% endif %}
+    {% if t.removed_citations %}<p class="muted">Removed citations of passages that weren't retrieved: {{ t.removed_citations | join(', ') }}</p>{% endif %}
+    {% if t.passages %}<details><summary>Sources ({{ t.passages | length }})</summary><ul>
+      {% for p in t.passages %}<li><strong>{{ p.id }}</strong> {{ p.source }}{% if p.page %}, page {{ p.page }}{% endif %}{% if p.id in t.cited %} (cited){% endif %}<br><span class="muted">{{ p.text[:300] }}{% if p.text|length > 300 %}…{% endif %}</span></li>{% endfor %}
+    </ul></details>{% endif %}
+    <p class="muted">Cost ${{ '%.4f' | format(t.cost_usd) }} · {{ t.calls | length }} model calls{% if t.trace.context.dropped %} · dropped from context: {{ t.trace.context.dropped | join(', ') }}{% endif %}</p>
+  </article>
+  {% endfor %}
+
+  <section class="card">
+    <form method="post" action="{{ url_for('assistant_follow_up', thread_id=thread.id) if thread else url_for('assistant_new') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>{{ 'Follow-up question' if thread else 'Question' }}
+        <textarea name="question" rows="3" maxlength="2000" required></textarea></label>
+      <button class="primary" type="submit">Ask</button>
+    </form>
+  </section>
+</section>
+</div>
+{% endblock %}

@@ -52,5 +52,7 @@ CASES_TABLE = os.environ.get("CASES_TABLE", "")
 UPLOADS_BUCKET = os.environ.get("UPLOADS_BUCKET", "")
 # Per-user sign-in (F5): the users table. SQLite locally (git-ignored); DynamoDB with the deployment.
 USERS_DB = os.environ.get("USERS_DB", "runs/users.sqlite")
+# Assistant threads, summaries and preferences (F4, R3); DynamoDB with the deployment.
+ASSISTANT_DB = os.environ.get("ASSISTANT_DB", "runs/assistant.sqlite")
 # The Flask session key on AWS (SSM SecureString), shared by all gunicorn workers.
 SECRET_KEY_PARAMETER = os.environ.get("SECRET_KEY_PARAMETER", "/gde-project2/flask-secret-key")

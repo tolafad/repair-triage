@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Preferences{% endblock %}
+{% block content %}
+<h1>Preferences</h1>
+<section class="card">
+  <form method="post" action="{{ url_for('save_settings') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Answer length
+      <select name="length">{% for l in lengths %}<option value="{{ l }}"{% if prefs.length == l %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label><input type="checkbox" name="page_numbers"{% if prefs.page_numbers %} checked{% endif %}> Quote page numbers for GOV.UK guidance</label>
+    <button class="primary" type="submit">Save</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Clear memory</h2>
+  <p>Deletes all your assistant threads and their summaries. Your preferences and account are kept.</p>
+  <form method="post" action="{{ url_for('clear_memory') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button type="submit">Clear memory</button>
+  </form>
+</section>
+{% endblock %}

@@ -62,8 +62,9 @@ Runner = Callable[[str, str, list[tuple[str, bytes]], datetime], object]
 
 
 def create_app(store, runner: Runner, properties: dict[str, dict], users: UserStore,
-               secret_key: str | None = None, documents=None, worker=None) -> Flask:
+               secret_key: str | None = None, documents=None, worker=None, assistant=None) -> Flask:
     """documents: a DocumentService (the Documents page is only added when given);
+    assistant: an Assistant (the assistant and settings pages are only added when given);
     worker: anything with submit(fn, *args), running document processing off the request."""
     if users is None:
         raise RuntimeError("A user store is required (per-user sign-in, F5).")
@@ -254,6 +255,11 @@ def create_app(store, runner: Runner, properties: dict[str, dict], users: UserSt
     if documents is not None:
         register_document_routes(app, documents, worker, login_required, role_required)
 
+    # ---- policy assistant (F4, R3): every signed-in user, their own threads only --------
+    if assistant is not None:
+        from app.web_assistant import register_assistant_routes
+        register_assistant_routes(app, assistant, login_required)
+
     @app.get("/health")
     def health():
         # The image tag, so the deploy script can tell the new version is the one serving.
@@ -295,10 +301,17 @@ def create_default_app() -> Flask:
     # separate worker would be the production design.
     from concurrent.futures import ThreadPoolExecutor
 
+    from app.assistant import Assistant, MemoryStore
     from app.ingest.service import default_document_service
+    from app.retrieval import IMPROVED
+    from app.retrieval import default_search_factory as our_index
+    # The assistant always searches our index (it has no Knowledge Base mode).
+    assistant = Assistant(MemoryStore(config.ASSISTANT_DB), bedrock,
+                          search_factory if config.RETRIEVAL == "improved" else our_index(IMPROVED, bedrock))
     return create_app(store, runner, properties, users,
                       secret_key=os.environ.get("FLASK_SECRET_KEY") or secret_key_parameter(),
-                      documents=default_document_service(), worker=ThreadPoolExecutor(max_workers=1))
+                      documents=default_document_service(), worker=ThreadPoolExecutor(max_workers=1),
+                      assistant=assistant)
 
 
 def secret_key_parameter() -> str | None:

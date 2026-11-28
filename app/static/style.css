@@ -76,3 +76,11 @@ figure { margin: 0 0 14px; }
 figure img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); }
 figcaption { font-size: .9rem; margin-top: 6px; }
 .foot { color: var(--muted); font-size: .8rem; padding: 24px 16px 40px; }
+
+/* Policy assistant (F4) */
+.assistant-grid { display: grid; grid-template-columns: minmax(0, 16rem) minmax(0, 1fr); gap: 1rem; }
+@media (max-width: 720px) { .assistant-grid { grid-template-columns: 1fr; } }
+.threads { list-style: none; padding: 0; margin: 0; }
+.threads li { padding: .4rem 0; border-bottom: 1px solid #e5e5e5; overflow-wrap: anywhere; }
+.threads li.current a { font-weight: 600; }
+.turn p { overflow-wrap: anywhere; }
