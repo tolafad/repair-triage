@@ -59,8 +59,8 @@ document's processing log, never stored.
 ## 5. First labelling run (28 Nov, `evidence/29-labels-first-run.json`, test plan J10)
 
 - `category` and `awaab_phase` correct for all four documents.
-- **Two hazard labels wrong**, to be corrected by a person (F7) once the documents are in
-  the registry, and kept as the worked example of a correction that survives re-labelling:
+- **Two hazard labels wrong**, corrected by a person on 29 Nov with `tools/docs.py correct`
+  (test plan L14); a re-label afterwards kept the correction (F7):
   - Phase 1 guidance: model gave all eight hazards; correct is `damp_mould` only. Its
     opening text lists the hazards that later phases will add.
   - Riverside Homes policy: model added `fire` (only "a burning smell" under RHP-9);
