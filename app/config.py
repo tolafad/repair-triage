@@ -22,8 +22,9 @@ KB_ID_PARAMETER = os.environ.get("KB_ID_PARAMETER", "/gde-project2/kb-id")
 KB_RESULTS = int(os.environ.get("KB_RESULTS", "4"))   # top-k passages per search (D16)
 # Which retrieval the triage agent uses: "kb" (Project 2 Knowledge Base), or our own index
 # with "improved" (filter + rerank) or "baseline" (vector top 4) settings (F12, F13).
-# Stays "kb" until the 32-case regression passes on our index (test plan O13).
-RETRIEVAL = os.environ.get("RETRIEVAL", "kb")
+# Default "improved" since 29 Nov: the 32-case regression passed 32/32 on our index (test
+# plan O13, evidence/37). "kb" remains until the Knowledge Base is retired (F13).
+RETRIEVAL = os.environ.get("RETRIEVAL", "improved")
 
 # Bedrock Guardrail (infra/guardrail.yaml). Env vars win; otherwise the SSM parameters.
 GUARDRAIL_ID = os.environ.get("GUARDRAIL_ID", "")
