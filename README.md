@@ -39,7 +39,7 @@ Every case ends in one of: `rejected` (form shown again, nothing stored), `not_a
 | Awaab's Law Phase 2: guidance to support triaging of hazards (scenarios, vulnerability) | GOV.UK, MHCLG, Open Government Licence v3.0 |
 | Riverside Homes repairs policy, RHP-1 to 15 (fictional, written for this project) | Own work |
 
-Links, download steps and the facts the code relies on: `kb/README.md`. The policy is split into one file per section at build time (`tools/build_kb.py`), so citations name the section ("Riverside Homes repairs policy, RHP-8").
+Links, download steps and the facts the code relies on: `kb/README.md`. Documents are ingested by our own pipeline (`app/ingest/`, `tools/docs.py`, or the Documents page); chunks keep their heading, so citations name the section ("Riverside Homes repairs policy, RHP-8 Water leaks"). Project 2 built a Bedrock Knowledge Base instead; that is documented in `..\project 2 (repair triage)`.
 
 ## Technology choices
 
@@ -60,12 +60,12 @@ All decisions with their reasons: `docs/PLAN.md` section 4 (D1 to D17).
 
 ```
 app/            web app (web.py, templates/, static/), workflow, model steps, prompts/, rules/, store.py
-infra/          CloudFormation templates and deploy/teardown scripts (kb, guardrail, app, account budget)
+infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
 kb/             Knowledge Base source documents (policy + 3 GOV.UK PDFs)
 tests/unit/     187 unit tests (no AWS, no model calls)
 tests/cases.json  32 end-to-end cases run against the real model by tools/triage_local.py
 tests/photos/   test photos (AI-generated, see SOURCES.md) and generated bad files
-tools/          triage_local.py (test runner), build_kb.py, check_*.py smoke tests, draw_workflow.py
+tools/          triage_local.py (test runner), docs.py, users.py, sync_docs.py, label_docs.py, check_*.py smoke tests, draw_workflow.py
 data/           GOV.UK bank holidays (England and Wales)
 docs/           plan and decisions, test plan, evaluation, cost estimate, architecture, build guides
 evidence/       NOT in this repo (git-ignored): local test-run output, see note below
@@ -102,7 +102,7 @@ Everything is CloudFormation in **eu-west-2**, tagged `project=gde-project2`. Ea
 **Once per account (manual):** enable Bedrock model access for Claude Haiku 4.5 and submit Anthropic's use-case form; set up cost alerts with `infra\setup-account-guardrails.ps1` (`docs/aws-account-setup.md`).
 
 ```powershell
-.\infra\deploy-kb.ps1        -AwsProfile personal   # S3 docs bucket, S3 Vectors, Knowledge Base; ingests and checks retrieval
+.\infra\deploy-vectors.ps1   -AwsProfile personal   # S3 Vectors bucket and index for our own ingestion pipeline
 .\infra\deploy-guardrail.ps1 -AwsProfile personal   # Guardrail; checks two attacks are flagged and two reports are not
 .\infra\deploy-app.ps1       -AwsProfile personal   # needs Docker Desktop running
 ```
@@ -116,10 +116,10 @@ What `infra/app.yaml` creates: one EC2 t3.small running the container (IMDSv2, e
 ```powershell
 .\infra\teardown-app.ps1       -AwsProfile personal   # type DELETE; empties the bucket, deletes the stack, ECR repo and app secrets
 .\infra\teardown-guardrail.ps1 -AwsProfile personal
-.\infra\teardown-kb.ps1        -AwsProfile personal
+.\infra\teardown-vectors.ps1   -AwsProfile personal
 ```
 
-`teardown-app.ps1` and `teardown-kb.ps1` finish by listing what is still tagged `project=gde-project2`. The app was torn down on 11 Nov after the demo (`evidence/27-teardown.png`); the Knowledge Base and Guardrail have no meaningful idle cost and were kept. Costs: `docs/cost-estimate.md`.
+`teardown-app.ps1` finishes by listing what is still tagged `project=gde-project2`, and `teardown-vectors.ps1` what is tagged `project=gde-final`. Project 2's Knowledge Base is not managed from this folder: it is removed with Project 2's own `infra\teardown-kb.ps1` in `..\project 2 (repair triage)` once Project 2 is marked (plan F13). The app was torn down on 11 Nov after the demo (`evidence/27-teardown.png`); the Knowledge Base and Guardrail have no meaningful idle cost and were kept. Costs: `docs/cost-estimate.md`.
 
 ## Evaluation in one paragraph
 

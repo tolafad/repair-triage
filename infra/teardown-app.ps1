@@ -8,7 +8,8 @@
 .NOTES
   Deletes: uploaded photos, the app stack (EC2, DynamoDB table with every case, bucket, role,
   security group, log group), the ECR repository and images, and the app's SSM parameters.
-  Keeps: the Knowledge Base and Guardrail stacks (remove them with teardown-kb.ps1 and
+  Keeps: the Guardrail stack and Project 2's Knowledge Base stack (the KB belongs to Project 2:
+  remove it with infra\teardown-kb.ps1 in the Project 2 folder; the Guardrail with
   teardown-guardrail.ps1). Cases are deleted for good: export anything needed first.
 #>
 param(

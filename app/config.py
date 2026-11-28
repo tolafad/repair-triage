@@ -16,14 +16,16 @@ MAX_ATTEMPTS = int(os.environ.get("BEDROCK_MAX_ATTEMPTS", "4"))   # 1 call + 3 r
 RETRY_BASE_SECONDS = float(os.environ.get("BEDROCK_RETRY_BASE_SECONDS", "2.0"))
 
 # Knowledge Base. KB_ID wins if set; otherwise the app reads the SSM parameter the
-# KB stack publishes (infra/kb.yaml), so no account-specific ID is written in the code.
+# Project 2 KB stack publishes (its infra/kb.yaml, in ..\project 2 (repair triage)), so no
+# account-specific ID is written in the code. Used only when RETRIEVAL=kb.
 KB_ID = os.environ.get("KB_ID", "")
 KB_ID_PARAMETER = os.environ.get("KB_ID_PARAMETER", "/gde-project2/kb-id")
 KB_RESULTS = int(os.environ.get("KB_RESULTS", "4"))   # top-k passages per search (D16)
 # Which retrieval the triage agent uses: "kb" (Project 2 Knowledge Base), or our own index
 # with "improved" (filter + rerank) or "baseline" (vector top 4) settings (F12, F13).
 # Default "improved" since 29 Nov: the 32-case regression passed 32/32 on our index (test
-# plan O13, evidence/37). "kb" remains until the Knowledge Base is retired (F13).
+# plan O13, evidence/37). "kb" (Project 2's Knowledge Base, owned and torn down by
+# Project 2, see app/kb.py) stays selectable for comparison (F13).
 RETRIEVAL = os.environ.get("RETRIEVAL", "improved")
 
 # Bedrock Guardrail (infra/guardrail.yaml). Env vars win; otherwise the SSM parameters.
