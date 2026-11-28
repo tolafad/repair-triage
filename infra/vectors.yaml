@@ -1,0 +1,66 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  GDE final project - vector index for our own ingestion pipeline (F1, F13).
+  S3 Vectors bucket + index "docs-index" (Titan Text Embeddings V2, 1024 dimensions,
+  cosine). Kept separate from the Project 2 Knowledge Base stack, so retiring the
+  KB does not delete this index. Names published to SSM Parameter Store for the app.
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: gde-final
+  EmbeddingDimensions:
+    Type: Number
+    Default: 1024
+    AllowedValues: [256, 512, 1024]
+    Description: Must match app/ingest/embed.py DIMENSIONS.
+
+Resources:
+  VectorBucket:
+    Type: AWS::S3Vectors::VectorBucket
+    Properties:
+      VectorBucketName: !Sub "${ProjectTag}-vectors-${AWS::AccountId}"
+
+  DocsIndex:
+    Type: AWS::S3Vectors::Index
+    Properties:
+      VectorBucketArn: !GetAtt VectorBucket.VectorBucketArn
+      IndexName: docs-index
+      DataType: float32
+      Dimension: !Ref EmbeddingDimensions
+      DistanceMetric: cosine
+      MetadataConfiguration:
+        # Read back with each result but never filtered on (filterable metadata is
+        # size-limited). Must match app/ingest/index.py NON_FILTERABLE.
+        # Filterable: doc_id, status, category, awaab_phase, hazards, topics.
+        NonFilterableMetadataKeys:
+          - text
+          - heading_path
+          - page
+          - title
+          - source
+          - version
+
+  VectorBucketParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${ProjectTag}/vector-bucket"
+      Type: String
+      Value: !Sub "${ProjectTag}-vectors-${AWS::AccountId}"
+      Tags: {project: !Ref ProjectTag}
+
+  IndexParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${ProjectTag}/vector-index"
+      Type: String
+      Value: docs-index
+      Tags: {project: !Ref ProjectTag}
+
+Outputs:
+  VectorBucketName:
+    Value: !Sub "${ProjectTag}-vectors-${AWS::AccountId}"
+  IndexName:
+    Value: docs-index
+  IndexArn:
+    Value: !GetAtt DocsIndex.IndexArn

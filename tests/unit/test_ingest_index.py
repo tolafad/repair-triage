@@ -251,3 +251,17 @@ def test_listing_pages_through_the_index(setup):
     sync_document(index, emb, meta(), chunk_markdown(md))
     index.page_size = 7
     assert len(index.list_document(meta().doc_id)) == 30
+
+
+def test_template_non_filterable_keys_match_code():
+    """infra/vectors.yaml fixes the non-filterable keys at index creation; they must match index.py."""
+    import re
+    from pathlib import Path
+
+    from app.ingest.embed import DIMENSIONS
+    from app.ingest.index import NON_FILTERABLE
+
+    template = (Path(__file__).resolve().parents[2] / "infra" / "vectors.yaml").read_text(encoding="utf-8")
+    block = template.split("NonFilterableMetadataKeys:")[1].split("\n\n")[0]
+    assert re.findall(r"^\s+- (\w+)$", block, re.M) == list(NON_FILTERABLE)
+    assert re.search(r"EmbeddingDimensions:\n(?:.*\n)*?\s+Default: (\d+)", template).group(1) == str(DIMENSIONS)

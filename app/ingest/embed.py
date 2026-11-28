@@ -20,8 +20,8 @@ from app import config
 MODEL_ID = "amazon.titan-embed-text-v2:0"
 DIMENSIONS = 1024        # the same as Project 2's Knowledge Base, so baseline and improved embed alike
 TITAN_DIMENSIONS = (256, 512, 1024)
-# Titan Text Embeddings V2 on-demand price, USD per million input tokens. NOT YET VERIFIED
-# for eu-west-2: to be checked on the AWS Bedrock pricing page before K12 is recorded.
+# Titan Text Embeddings V2 on-demand price, USD per million input tokens: $0.02 in Europe
+# (London), eu-west-2. Checked 28 Nov 2026 on aws.amazon.com/bedrock/pricing (region selector).
 PRICE_PER_M_TOKENS = 0.02
 
 
