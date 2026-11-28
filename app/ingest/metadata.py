@@ -40,6 +40,10 @@ class DocumentMeta(BaseModel):
     uploaded_by: str = Field(min_length=1)
     uploaded_at: str = Field(default_factory=_now)
     chunk_count: int = Field(default=0, ge=0)
+    # Processing state shown on the Documents page. "failed" with an error never means the
+    # previous good version was removed: it stays current until a replacement succeeds.
+    state: Literal["processing", "ready", "failed"] = "ready"
+    error: str | None = None
     labels: Labels = Field(default_factory=Labels)
     label_source: dict[str, Literal["llm", "human"]] = {}
     processing_log: list[str] = []
