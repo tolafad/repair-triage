@@ -300,3 +300,15 @@ def test_p2_404_page_shows_who_is_signed_in_and_is_the_same_as_missing(web):
     theirs, missing = ed.get(f"/assistant/{tid}"), ed.get("/assistant/" + "0" * 32)
     assert theirs.status_code == missing.status_code == 404 and theirs.data == missing.data
     assert b"Sign out (ed)" in theirs.data and b"Anna damp question" not in theirs.data
+
+
+def test_r_n7_system_prompt_gives_todays_uk_date_and_version(tmp_path):
+    # Evaluation case N7 (28 Nov): v1 never told the model the date, so on 7 Dec it said
+    # excess cold was "not yet" covered. NOW is 1 Dec 2026 10:00 UTC (10:00 in the UK).
+    a, client, _ = make(tmp_path, answer())
+    _, turn = a.ask("anna", "Is excess cold covered by Awaab's Law now?")
+    system = client.requests[0]["system"][0]["text"]
+    assert "Today's date is Tuesday 1 December 2026 (UK)" in system
+    assert turn["trace"]["prompt_version"] == A.PROMPT_VERSION == "assistant_v2"
+    late = datetime(2026, 11, 29, 23, 30, tzinfo=timezone.utc)   # still 29 Nov in the UK (GMT)
+    assert "Sunday 29 November 2026" in pack_context("q", [], "", [], Preferences(), now=late).system

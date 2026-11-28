@@ -16,7 +16,8 @@ improved or all, or alone with --run-once-only. The update cases change the REAL
 policy is replaced, put back, archived and restored); the policy is always put back as it
 was, even if a case fails.
 
-Output: evidence/44-eval/<config>.json per configuration, run-once.json, summary.md.
+Output: evidence/44-eval/<prompt version>/<config>.json per configuration, run-once.json, summary.md
+(one folder per assistant prompt version, so a re-run never overwrites earlier evidence).
 """
 from __future__ import annotations
 
@@ -381,6 +382,10 @@ def main():
     tracing.configure(config.TRACING, config.LANGSMITH_PROJECT)
     print(f"Tracing: {config.TRACING}")
 
+    from app.assistant import PROMPT_VERSION
+    global OUT_DIR
+    OUT_DIR = OUT_DIR / PROMPT_VERSION
+    print(f"Assistant prompt: {PROMPT_VERSION}")
     cases = json.loads(CASES_FILE.read_text(encoding="utf-8"))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
