@@ -162,8 +162,11 @@ def register_document_routes(app, service, worker, login_required, role_required
     def delete_document(doc_id):
         if service.registry.get(doc_id) is None:
             abort(404)
-        if request.form.get("confirm", "").strip() != doc_id:
-            flash(f"Type the document ID ({doc_id}) to confirm deleting it.", "error")
+        typed = request.form.get("confirm", "")
+        if typed.strip().lower() != doc_id:  # IDs are lower-case slugs; ignore case and spaces
+            shown = f" You typed '{typed.strip()[:80]}'." if typed.strip() else " The box was empty."
+            flash(f"Not deleted. Type the document ID ({doc_id}) in the box next to Delete to confirm.{shown}",
+                  "error")
             return redirect(url_for("document", doc_id=doc_id))
         result = service.delete(doc_id, g.user.username)
         log("document_deleted", doc_id, result.outcome)

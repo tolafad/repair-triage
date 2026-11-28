@@ -227,7 +227,10 @@ def test_n10_delete_needs_the_id_typed(make):
     upload(c, policy())
     r = c.post("/documents/riverside-policy/delete", data={"confirm": "wrong", "csrf": csrf(c)})
     assert world.registry.get("riverside-policy") is not None
-    assert "Type the document ID" in c.get(r.headers["Location"]).get_data(as_text=True)
+    page = c.get(r.headers["Location"]).get_data(as_text=True)
+    assert "Not deleted" in page and "You typed &#39;wrong&#39;" in page
+    r = c.post("/documents/riverside-policy/delete", data={"confirm": "", "csrf": csrf(c)})
+    assert "The box was empty" in c.get(r.headers["Location"]).get_data(as_text=True)
     c.post("/documents/riverside-policy/delete", data={"confirm": "riverside-policy", "csrf": csrf(c)})
     assert world.registry.get("riverside-policy") is None
     assert 'href="/documents/riverside-policy"' not in c.get("/documents").get_data(as_text=True)
@@ -270,3 +273,19 @@ def test_n13_forms_need_csrf(make):
     upload(c, policy())
     assert c.post("/documents/riverside-policy/archive").status_code == 400
     assert world.registry.get("riverside-policy").status == "active"
+
+
+def test_n10_confirmation_ignores_case_and_spaces(make):
+    app, world = make()
+    c = signed_in(app, "ed")
+    upload(c, policy())
+    c.post("/documents/riverside-policy/delete", data={"confirm": "  Riverside-Policy ", "csrf": csrf(c)})
+    assert world.registry.get("riverside-policy") is None
+
+
+def test_n10_confirmation_box_is_required(make):
+    app, world = make()
+    c = signed_in(app, "ed")
+    upload(c, policy())
+    page = c.get("/documents/riverside-policy").get_data(as_text=True)
+    assert 'name="confirm" autocomplete="off" required' in page
