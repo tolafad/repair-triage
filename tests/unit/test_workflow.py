@@ -138,3 +138,27 @@ def test_e14_kb_outage_keeps_the_case_and_flags_it(monkeypatch):
     assert r.status == "needs_review" and r.decision["priority"] == 3          # priority still from the rules
     assert any("Policy sources unavailable" in x for x in r.review_reasons)
     assert r.agent_tool_calls[0]["error"] == "ClientError" and r.citations == []
+
+
+class TracedSearch(FakeSearch):
+    """Like DocumentSearch: records what it was given and keeps a trace per search."""
+    made = []
+
+    def __init__(self, reported_at=None, log=None, **kw):
+        super().__init__(**kw)
+        self.reported_at, self.log, self.trace = reported_at, log, []
+        TracedSearch.made.append(self)
+
+    def search(self, query):
+        found = super().search(query)
+        self.trace.append({"query": query, "kept": [p.id for p in found], "fallback": None})
+        return found
+
+
+def test_search_gets_report_date_and_log_and_trace_is_kept(monkeypatch):
+    monkeypatch.delenv("FAULT_INJECT", raising=False)
+    TracedSearch.made.clear()
+    r = run(LEAK, tool_call("search_policy", {"query": "contained leak"}), SUMMARY, search_factory=TracedSearch)
+    made = TracedSearch.made[0]
+    assert made.reported_at == NOV_9 and made.log is not None   # the phase filter uses the report date
+    assert r.retrieval == [{"query": "contained leak", "kept": ["S1"], "fallback": None}]

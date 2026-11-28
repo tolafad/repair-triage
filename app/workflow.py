@@ -49,7 +49,7 @@ class TriageState(TypedDict, total=False):
     message: str
 
 
-def build_graph(bedrock: Bedrock, properties: dict[str, dict], search_factory: Callable[[], PolicySearch],
+def build_graph(bedrock: Bedrock, properties: dict[str, dict], search_factory: Callable[..., PolicySearch],
                 guard=None):
     """guard: an app.guard.Guardrails (or a stand-in with the same two methods), or None to skip."""
 
@@ -99,7 +99,9 @@ def build_graph(bedrock: Bedrock, properties: dict[str, dict], search_factory: C
 
     def agent(state: TriageState) -> TriageState:
         # From here the priority is already decided, so a failure costs the summary, not the case.
-        search = search_factory()
+        # The report date picks the Awaab's Law phase for the retrieval filter (F11); the log
+        # collects the rerank calls with the case's other model calls (cost, trace).
+        search = search_factory(reported_at=state["reported_at"], log=state["log"])
         try:
             result = write_summary(
                 bedrock, state["log"], search, properties[state["sub"].property_ref], state["sub"].text,

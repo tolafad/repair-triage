@@ -138,6 +138,8 @@ def main():
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--pause", type=float, default=2.0, help="seconds between cases (default 2)")
     parser.add_argument("--no-guard", action="store_true", help="run without the Bedrock Guardrail")
+    parser.add_argument("--retrieval", choices=["kb", "baseline", "improved"], default=config.RETRIEVAL,
+                        help="kb = Project 2 Knowledge Base; baseline/improved = our index (F12, test plan O13)")
     args = parser.parse_args()
 
     known = [k for k in CASES if not k.startswith("_")]
@@ -155,16 +157,23 @@ def main():
     # Real waits even for fault-injection cases: on 8 Nov, E12b's two injected failures used
     # up two attempts with no wait and a real throttle then hit the last one.
     bedrock = Bedrock()
-    kb_id = resolve_kb_id()
+    if args.retrieval == "kb":
+        kb_id = resolve_kb_id()
+        factory = lambda **_: PolicySearch(kb_id=kb_id)  # noqa: E731
+        source = f"Knowledge Base {kb_id}"
+    else:
+        from app.retrieval import CONFIGS, default_search_factory
+        factory = default_search_factory(CONFIGS[args.retrieval], bedrock)
+        source = f"our index ({args.retrieval})"
     guard = None if args.no_guard else Guardrails()
-    print(f"Knowledge Base {kb_id} · Guardrail "
+    print(f"Retrieval: {source} · Guardrail "
           + ("off (--no-guard)" if guard is None else f"{guard.id} v{guard.version}"))
     passed = total = 0
     for case_id in ids:
         for _ in range(args.repeat):
             total += 1
             # A new search per case, so passage IDs (S1, S2...) are numbered per case.
-            passed += run_one(case_id, bedrock, search_factory=lambda: PolicySearch(kb_id=kb_id), guard=guard)
+            passed += run_one(case_id, bedrock, search_factory=factory, guard=guard)
             time.sleep(args.pause)   # stay under the account's request rate
     print(f"\n{passed}/{total} passed")
 

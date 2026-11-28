@@ -27,7 +27,7 @@ class ScriptedClient:
 
 class FakeSearch:
     """Stands in for PolicySearch: returns fixed passages, numbered S1, S2..."""
-    def __init__(self, texts=None):
+    def __init__(self, texts=None, **_):  # search_factory passes reported_at= and log=
         self.texts = texts or [("Riverside Homes repairs policy, RHP-8", "A contained leak is P3.")]
         self.passages = {}
         self.queries = []

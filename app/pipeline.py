@@ -33,6 +33,7 @@ class CaseResult:
     grounding: dict | None = None     # Guardrail grounding/relevance scores for the summary
     agent_tool_calls: list[dict] = field(default_factory=list)
     passages: list[dict] = field(default_factory=list)
+    retrieval: list[dict] = field(default_factory=list)   # per search: filter, retrieved, rerank or fallback, kept
     calls: list[dict] = field(default_factory=list)
     total_cost_usd: float = 0.0
     model_id: str = config.MODEL_ID
@@ -42,9 +43,9 @@ class CaseResult:
 
 def run_case(bedrock: Bedrock, text: str, property_ref: str, photos: list[tuple[str, bytes]],
              reported_at: datetime, properties: dict[str, dict],
-             search_factory: Callable[[], PolicySearch] | None = None, guard=None) -> CaseResult:
+             search_factory: Callable[..., PolicySearch] | None = None, guard=None) -> CaseResult:
     log = CallLog()
-    graph = build_graph(bedrock, properties, search_factory or PolicySearch, guard)
+    graph = build_graph(bedrock, properties, search_factory or (lambda **_: PolicySearch()), guard)
     s = graph.invoke({"text": text, "property_ref": property_ref, "photos": photos,
                       "reported_at": reported_at, "log": log})
 
@@ -61,6 +62,7 @@ def run_case(bedrock: Bedrock, text: str, property_ref: str, photos: list[tuple[
     result.review_reasons += s.get("notes", [])
     if s.get("search") is not None:
         result.passages = [p.as_dict() for p in s["search"].passages.values()]
+        result.retrieval = list(getattr(s["search"], "trace", []))   # our index only (not the KB)
     if s.get("agent") is not None:
         a, c = s["agent"], s["check"]
         result.summary = c.summary

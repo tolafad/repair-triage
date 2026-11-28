@@ -271,12 +271,20 @@ def create_default_app() -> Flask:
     from app.store import DynamoStore, LocalStore
 
     properties = {p["property_ref"]: p for p in json.loads(Path(config.PROPERTIES_FILE).read_text(encoding="utf-8"))}
-    bedrock, kb_id = Bedrock(), resolve_kb_id()
+    bedrock = Bedrock()
+    # Retrieval (F1, F13): our index with filters and rerank, or the Project 2 Knowledge
+    # Base until the triage regression passes on the new index (test plan O13).
+    if config.RETRIEVAL == "kb":
+        kb_id = resolve_kb_id()
+        search_factory = lambda **_: PolicySearch(kb_id=kb_id)  # noqa: E731
+    else:
+        from app.retrieval import CONFIGS, default_search_factory
+        search_factory = default_search_factory(CONFIGS[config.RETRIEVAL], bedrock)
     guard = Guardrails()
 
     def runner(text, ref, photos, reported_at):
         return run_case(bedrock, text, ref, photos, reported_at, properties,
-                        search_factory=lambda: PolicySearch(kb_id=kb_id), guard=guard)
+                        search_factory=search_factory, guard=guard)
 
     if config.STORE == "dynamodb":
         store = DynamoStore(config.CASES_TABLE, config.UPLOADS_BUCKET)
