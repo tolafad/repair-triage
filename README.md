@@ -95,6 +95,23 @@ uv run flask --app "app.web:create_default_app()" run  # http://127.0.0.1:5000
 
 Locally, cases are stored in `runs\web` (SQLite and a photo folder, git-ignored). The Knowledge Base and Guardrail IDs are read from SSM Parameter Store, where their stacks publish them; set `KB_ID`, `GUARDRAIL_ID` and `GUARDRAIL_VERSION` to override.
 
+### Tracing (optional): LangSmith EU
+
+Tracing is **off** by default. To switch it on (traces go to LangSmith's EU region only, with tenant details masked first; plan F3, `app/tracing.py`):
+
+```powershell
+aws ssm put-parameter --name /gde-final/langsmith-api-key --type SecureString --value "<your key>"   # once
+$env:TRACING = "langsmith"                 # the on switch for this app
+$env:LANGSMITH_PROJECT = "gde-final-repair-triage"   # optional; this is the default
+```
+
+| Variable | Value |
+|---|---|
+| `TRACING` | `langsmith` to trace, `off` (default) not to |
+| `LANGSMITH_API_KEY` | **Not used.** The key is read from SSM `/gde-final/langsmith-api-key`; never put it in a file here |
+| `LANGSMITH_ENDPOINT` | Not needed (fixed in code). If set, it must be `https://eu.api.smith.langchain.com`, or the app refuses to start |
+| `LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2` | **Leave unset or `false`.** If `true`, the app refuses to start: these make LangGraph trace with LangSmith's default client, which has no masking. Use `TRACING=langsmith` instead |
+
 ## Deploy to AWS
 
 Everything is CloudFormation in **eu-west-2**, tagged `project=gde-project2`. Each script asks you to confirm the account before changing anything.
