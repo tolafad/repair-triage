@@ -178,6 +178,25 @@ Unit tests in `tests/unit/test_ingest_extract.py` (not to be confused with `test
 | I12 | Real documents: policy DOCX and three PDFs | Policy: one section per RHP with readable paths, no chunk over 1,000 chars. PDFs: most chunks have a heading path; hazards-triage paths name the hazard; the contents page doesn't create headings | One fix likely, found when reading the real output | PASS (after I4 and I13). Policy DOCX: 16 chunks (one per RHP section plus the intro), 226 to 863 chars. Phase 1: 59 headings, 146 chunks; Phase 2: 68 headings, 180 chunks; hazards triage: 56 headings (8 hazards × 6 + parents), 115 chunks, 13 without a path (the general intro before the first hazard). All chunks ≤ 1,000 chars; median ~940 in PDFs. Reading the output found I13 |
 | I13 | Wrapped titles in real PDFs (`2.2 Buildings or land for which the landlord is` / `responsible`), found by reading I12 output, added 28 Nov | The lower-case short next line (≤ 60 chars) joins the heading | Not predicted: the gap was found in the real output | PASS: on the three PDFs, 33 headings were followed by a lower-case short line and all 33 were genuine continuations; none left after the fix. Old heading tests used a lower-case one-word placeholder body (`text`), which the rule rightly joined; placeholders capitalised |
 
+## J. Ingestion: metadata and labels (final project, R2/F7; written 28 Nov before the code)
+
+Vocabulary and decisions: `docs/labels.md`. Modules: `app/ingest/metadata.py` (the sidecar, validated with pydantic) and `app/ingest/labels.py` (one Haiku call per document through the existing `Bedrock.converse`, forced tool use). Unit tests in `tests/unit/test_ingest_labels.py` use the `ScriptedClient` fake: no AWS. J10 is one real run.
+
+**Model input:** the title, every heading, and the first ~6,000 characters of the Markdown (enough to judge type and phase; about 2,000 tokens, under half a cent).
+
+| ID | Input | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| J1 | Valid metadata | Accepted; `doc_id` is a slug (`a-z0-9-`), `content_hash` 64 hex chars, `version` ≥ 1, `status` one of three | Pass | |
+| J2 | Bad `doc_id`, short hash, version 0, status `deleted` | Each rejected by validation | Pass | |
+| J3 | Title `Riverside Homes — Responsive Repairs & Hazards Policy` | `doc_id` `riverside-homes-responsive-repairs-hazards-policy` (accents and symbols dropped, max 60 chars) | Pass | |
+| J4 | Model returns valid labels | Stored; every `label_source` field = `llm` | Pass | |
+| J5 | Model returns an unknown hazard (`asbestos`) and a duplicate topic | Unknown dropped and written to the processing log; duplicates removed; known values kept | Pass | |
+| J6 | Model returns an unknown **single** value (`awaab_phase: "phase_3"`) | Field left empty (not guessed), log says "needs a person"; the document is flagged for label review | Pass | |
+| J7 | Officer corrects `awaab_phase` to `all_phases` | Value stored, `label_source.awaab_phase = human`; a value outside the vocabulary is refused | Pass | |
+| J8 | Re-label after J7 (model says `phase_1`) | `awaab_phase` stays `all_phases` (human); the other fields take the new model values (F7) | Pass | |
+| J9 | Model call fails (Bedrock unavailable) or doesn't call the tool | Labelling error recorded in the log; document metadata kept with labels empty and flagged; no crash | Pass | |
+| J10 | **Real Haiku run** on the four documents (`tools/label_docs.py`) | Compared field by field with `docs/labels.md` section 3. Cost from token usage | `category` 4/4; `awaab_phase` 3/4: the policy may come back `phase_1` (it says it was written for Phase 1); hazards for the policy will differ in detail. Cost under 2 cents in total | Run 28 Nov, `evidence/29-labels-first-run.json`. **category 4/4, awaab_phase 4/4**: the policy came back `all_phases`, so my prediction of a miss there was wrong. **hazards 2/4:** (1) the policy got `fire` as well; its only fire-related text is "a burning smell from fittings" under RHP-9 electrical, so it is mentioned, not guidance on. (2) **Phase 1 guidance got all eight hazards** where only `damp_mould` is right: its opening text lists the hazards that later phases will add, and the model labelled them despite the prompt saying "real guidance, not ones it only names". `repair_categories` came back as all 12 for both guidance PDFs, so that tag is weak for GOV.UK documents. No unknown values; nothing flagged. Cost **$0.0194** for 4 calls (2,999 to 3,608 input tokens, $0.0045 to $0.0053 each), 1.2 to 2.0 s per call. Prediction "under 2 cents" right |
+
 ## Prompt changes log
 
 Each prompt version re-runs **all** of sections A–C (a fix that breaks another case is still a failure; lesson from the Bedrock Flows exercise). Recorded in `docs/evaluation.md`: version, what changed, why, pass count before/after, cost per case before/after.
