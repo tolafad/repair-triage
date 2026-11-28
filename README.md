@@ -89,7 +89,7 @@ $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools\triage_local.py --case N2          # one case end to end, saved to runs\
 uv run python tools\triage_local.py --all              # all 32 cases, about $0.40
 
-$env:APP_PASSWORD = "choose-a-demo-password"
+uv run python tools/users.py add tola --role editor   # once; hidden password prompt (F5)
 uv run flask --app "app.web:create_default_app()" run  # http://127.0.0.1:5000
 ```
 

@@ -43,5 +43,7 @@ STORE = os.environ.get("STORE", "local")
 LOCAL_STORE_DIR = os.environ.get("LOCAL_STORE_DIR", "runs/web")
 CASES_TABLE = os.environ.get("CASES_TABLE", "")
 UPLOADS_BUCKET = os.environ.get("UPLOADS_BUCKET", "")
-# The demo sign-in password: APP_PASSWORD locally; on AWS an SSM SecureString read at start-up.
-APP_PASSWORD_PARAMETER = os.environ.get("APP_PASSWORD_PARAMETER", "/gde-project2/app-password")
+# Per-user sign-in (F5): the users table. SQLite locally (git-ignored); DynamoDB with the deployment.
+USERS_DB = os.environ.get("USERS_DB", "runs/users.sqlite")
+# The Flask session key on AWS (SSM SecureString), shared by all gunicorn workers.
+SECRET_KEY_PARAMETER = os.environ.get("SECRET_KEY_PARAMETER", "/gde-project2/flask-secret-key")

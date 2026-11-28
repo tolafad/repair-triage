@@ -6,6 +6,7 @@ import pytest
 
 from app.pipeline import CaseResult
 from app.store import AlreadyDecided, LocalStore
+from app.users import UserStore
 from app.web import create_app
 
 PROPERTIES = {"RH-10482": {"property_ref": "RH-10482", "home": "2-bed flat, 3rd floor",
@@ -48,12 +49,17 @@ class FakeRunner:
         return self.result
 
 
+PASSWORD = "test password 123"
+
+
 @pytest.fixture
 def make(tmp_path):
     def _make(result=None):
         runner = FakeRunner(result or triaged_result())
-        app = create_app(LocalStore(tmp_path), runner, PROPERTIES, password="pw", secret_key="test")
+        users = UserStore(tmp_path / "users.sqlite")
+        app = create_app(LocalStore(tmp_path), runner, PROPERTIES, users, secret_key="test")
         app.config["TESTING"] = True
+        app.users = users
         return app, runner
     return _make
 
@@ -64,8 +70,12 @@ def csrf(client):
         return s["csrf"]
 
 
-def login(client, name="Tola"):
-    return client.post("/login", data={"name": name, "password": "pw", "csrf": csrf(client)})
+def login(client, name="tola", role="officer"):
+    """Sign in as a real test user (created on first use)."""
+    users = client.application.users
+    if users.get(name) is None:
+        users.add(name, name.title(), role, PASSWORD)
+    return client.post("/login", data={"username": name, "password": PASSWORD, "csrf": csrf(client)})
 
 
 def submit(client, text="Black mould is back in my son's bedroom.", ref="RH-10482", photos=()):
@@ -91,8 +101,9 @@ def test_pages_need_sign_in(make):
 def test_wrong_password_is_refused(make):
     app, _ = make()
     c = app.test_client()
-    r = c.post("/login", data={"name": "Tola", "password": "nope", "csrf": csrf(c)})
-    assert b"not right" in r.data and c.get("/").status_code == 302
+    app.users.add("tola", "Tola", "officer", PASSWORD)
+    r = c.post("/login", data={"username": "tola", "password": "nope", "csrf": csrf(c)})
+    assert b"Wrong username or password" in r.data and c.get("/").status_code == 302
 
 
 def test_post_without_csrf_token_is_refused(make):
@@ -103,9 +114,9 @@ def test_post_without_csrf_token_is_refused(make):
     assert runner.calls == []
 
 
-def test_app_will_not_start_without_a_password(tmp_path):
+def test_app_will_not_start_without_a_user_store(tmp_path):
     with pytest.raises(RuntimeError):
-        create_app(LocalStore(tmp_path), FakeRunner(None), PROPERTIES, password="")
+        create_app(LocalStore(tmp_path), FakeRunner(None), PROPERTIES, None)
 
 
 # ---------- submitting ----------
@@ -173,11 +184,11 @@ def test_queue_lists_open_cases_most_urgent_first(make, tmp_path):
 def test_r1_approve_records_reviewer_and_time(make):
     app, _ = make()
     c = app.test_client()
-    login(c, "Officer Ade")
+    login(c, "ade")
     case_id = new_case(c)
     r = c.post(f"/cases/{case_id}/decision", data={"action": "approve", "csrf": csrf(c)})
     page = c.get(r.headers["Location"]).get_data(as_text=True)
-    assert "Approved" in page and "Officer Ade" in page and "UTC" in page
+    assert "Approved" in page and "<strong>ade</strong>" in page and "UTC" in page
     assert "Your decision" not in page                                          # no second form
     assert "No cases waiting" in c.get("/queue").get_data(as_text=True)          # left the queue
 
@@ -199,15 +210,15 @@ def test_r2_override_needs_a_reason_and_keeps_the_ai_assessment(make):
 def test_r3_second_decision_is_refused(make):
     app, _ = make()
     c1, c2 = app.test_client(), app.test_client()
-    login(c1, "First")
-    login(c2, "Second")
+    login(c1, "first")
+    login(c2, "second")
     case_id = new_case(c1)
     assert c1.post(f"/cases/{case_id}/decision", data={"action": "approve", "csrf": csrf(c1)}).status_code == 302
     r = c2.post(f"/cases/{case_id}/decision",
                 data={"action": "override", "priority": "1", "reason": "x", "csrf": csrf(c2)})
     assert r.status_code == 409 and b"already decided" in r.data
     page = c2.get(f"/cases/{case_id}").get_data(as_text=True)
-    assert "First" in page and "Overridden" not in page
+    assert "<strong>first</strong>" in page and "Overridden" not in page
 
 
 def test_store_decision_is_conditional(tmp_path):
@@ -250,3 +261,73 @@ def test_case_and_decision_are_logged_at_info(make, caplog):     # CloudWatch, 1
     assert any('"event": "case_created"' in e and '"priority": 2' in e for e in events)
     assert any('"event": "case_decided"' in e for e in events)
     assert app.logger.getEffectiveLevel() == logging.INFO
+
+
+# ---------- per-user sign-in and roles (test plan M) ----------
+def test_m1_session_holds_username_and_role(make):
+    app, _ = make()
+    c = app.test_client()
+    login(c, "alice", role="editor")
+    with c.session_transaction() as s:
+        assert (s["user"], s["role"]) == ("alice", "editor")
+    assert c.get("/").status_code == 200
+
+
+def test_m2_unknown_user_gets_the_same_message(make):
+    app, _ = make()
+    c = app.test_client()
+    r = c.post("/login", data={"username": "nobody", "password": "whatever it is", "csrf": csrf(c)})
+    assert b"Wrong username or password" in r.data
+
+
+def test_m5_disabling_a_user_ends_their_session(make):
+    app, _ = make()
+    c = app.test_client()
+    login(c, "bob")
+    assert c.get("/queue").status_code == 200
+    app.users.set_disabled("bob", True)
+    r = c.get("/queue")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+def test_m7_session_cleared_at_sign_in(make):
+    app, _ = make()
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s["planted"] = "by an attacker"
+        s["csrf"] = "tok"
+    login(c, "bob")
+    with c.session_transaction() as s:
+        assert "planted" not in s
+
+
+def test_m8_role_required_gives_403_to_officers(make):
+    app, _ = make()
+
+    @app.post("/editor-only")
+    @app.login_required
+    @app.role_required("editor")
+    def editor_only():
+        return "ok"
+
+    officer, editor = app.test_client(), app.test_client()
+    login(officer, "bob", role="officer")
+    login(editor, "alice", role="editor")
+    assert officer.post("/editor-only", data={"csrf": csrf(officer)}).status_code == 403
+    assert editor.post("/editor-only", data={"csrf": csrf(editor)}).status_code == 200
+
+
+def test_m8_role_change_applies_without_signing_in_again(make):
+    app, _ = make()
+
+    @app.get("/editor-page")
+    @app.login_required
+    @app.role_required("editor")
+    def editor_page():
+        return "ok"
+
+    c = app.test_client()
+    login(c, "bob", role="officer")
+    assert c.get("/editor-page").status_code == 403
+    app.users.set_role("bob", "editor")
+    assert c.get("/editor-page").status_code == 200

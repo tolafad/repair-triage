@@ -1,6 +1,6 @@
 """The web app: a staff tool for repairs officers. Not a chat screen.
 
-  /login            officer signs in (shared demo password + their name)
+  /login            sign in with a username and password (F5; roles officer and editor)
   /                 new report: property reference, the tenant's words, up to 3 photos
   POST /cases       runs the triage pipeline, stores the case, shows the case page
   /cases/<id>       the case: priority and deadlines (from the rules), review reasons,
@@ -14,7 +14,8 @@ rules' output, never from the model's prose (pattern P2). Jinja escapes all text
 report containing HTML or script is shown as text.
 
 Run locally:
-    $env:AWS_PROFILE = "personal"; $env:APP_PASSWORD = "choose-one"
+    $env:AWS_PROFILE = "personal"
+    uv run python tools/users.py add <username> --role editor   # once; asks for the password
     uv run flask --app "app.web:create_default_app()" run
 """
 import hmac
@@ -27,13 +28,14 @@ from functools import wraps
 from pathlib import Path
 from typing import Callable
 
-from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from app import config
 from app.checks import PRIORITY_NAMES, decision_wording
 from app.rules.phases import to_uk
 from app.store import OPEN, AlreadyDecided, CaseNotFound, new_case_id
+from app.users import SignInFailed, UserStore
 from app.validation import MAX_PHOTOS, detect_image_format
 
 # Accept up to 25 MB per request so an oversized photo reaches the validator and gets its
@@ -58,10 +60,10 @@ def short_deadline(dl: dict | None) -> str:
 Runner = Callable[[str, str, list[tuple[str, bytes]], datetime], object]
 
 
-def create_app(store, runner: Runner, properties: dict[str, dict], password: str,
+def create_app(store, runner: Runner, properties: dict[str, dict], users: UserStore,
                secret_key: str | None = None) -> Flask:
-    if not password:
-        raise RuntimeError("Set APP_PASSWORD before starting the app.")
+    if users is None:
+        raise RuntimeError("A user store is required (per-user sign-in, F5).")
     app = Flask(__name__)
     # Flask's logger inherits WARNING, so the case_created / case_decided INFO lines were
     # dropped on AWS (only gunicorn's access log reached CloudWatch, 11 Nov). Log at INFO.
@@ -85,14 +87,33 @@ def create_app(store, runner: Runner, properties: dict[str, dict], password: str
     def login_required(view):
         @wraps(view)
         def wrapped(*args, **kwargs):
-            if not session.get("reviewer"):
+            # Re-read the user on every request, so disabling a user or changing a role
+            # takes effect at once, not at their next sign-in.
+            user = users.get(session.get("user", "")) if session.get("user") else None
+            if user is None or user.disabled:
+                session.clear()
                 return redirect(url_for("login", next=request.path))
+            g.user = user
             return view(*args, **kwargs)
         return wrapped
 
+    def role_required(role):
+        """After login_required: 403 unless the signed-in user has this role."""
+        def decorator(view):
+            @wraps(view)
+            def wrapped(*args, **kwargs):
+                if g.user.role != role:
+                    abort(403, f"This needs the {role} role.")
+                return view(*args, **kwargs)
+            return wrapped
+        return decorator
+
+    app.role_required = role_required  # used by the document routes
+    app.login_required = login_required
+
     @app.context_processor
     def template_helpers():
-        return {"csrf_token": csrf_token, "reviewer": session.get("reviewer"),
+        return {"csrf_token": csrf_token, "reviewer": session.get("user"), "role": session.get("role"),
                 "priority_name": lambda p: PRIORITY_NAMES.get(p, "No priority (referral)") if p else "—",
                 "status_label": lambda s: STATUS_LABELS.get(s, s.replace("_", " ").capitalize())}
 
@@ -106,14 +127,15 @@ def create_app(store, runner: Runner, properties: dict[str, dict], password: str
     def login():
         error = None
         if request.method == "POST":
-            name = request.form.get("name", "").strip()[:60]
-            if not name:
-                error = "Enter your name: it is recorded on every decision you make."
-            elif not hmac.compare_digest(request.form.get("password", ""), password):
-                error = "That password is not right."
+            try:
+                user = users.authenticate(request.form.get("username", "")[:64], request.form.get("password", ""))
+            except SignInFailed as exc:
+                error = str(exc)
+                app.logger.info(json.dumps({"event": "sign_in_failed"}))  # no username: it may be a typo of a password
             else:
-                session.clear()
-                session["reviewer"] = name
+                session.clear()  # no session fixation: nothing from before sign-in survives
+                session["user"], session["role"] = user.username, user.role
+                app.logger.info(json.dumps({"event": "signed_in", "user": user.username}))
                 nxt = request.args.get("next", "")
                 return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("submit"))
         return render_template("login.html", error=error)
@@ -215,13 +237,13 @@ def create_app(store, runner: Runner, properties: dict[str, dict], password: str
         if action not in ("approve", "override"):
             abort(400)
         try:
-            store.decide(case_id, action, session["reviewer"], priority if action == "override" else None, reason)
+            store.decide(case_id, action, g.user.username, priority if action == "override" else None, reason)
         except AlreadyDecided:
             flash("This case was already decided, so your decision was not saved. The decision below stands.",
                   "error")
             return render_case(case_id), 409
         app.logger.info(json.dumps({"event": "case_decided", "case": case_id, "action": action,
-                                    "reviewer": session["reviewer"]}))
+                                    "reviewer": g.user.username}))
         flash("Approved." if action == "approve" else "Override saved.", "ok")
         return redirect(url_for("case", case_id=case_id))
 
@@ -253,17 +275,9 @@ def create_default_app() -> Flask:
         store = DynamoStore(config.CASES_TABLE, config.UPLOADS_BUCKET)
     else:
         store = LocalStore(config.LOCAL_STORE_DIR)
-    return create_app(store, runner, properties, password=app_password(),
+    users = UserStore(config.USERS_DB)  # DynamoDB with the deployment
+    return create_app(store, runner, properties, users,
                       secret_key=os.environ.get("FLASK_SECRET_KEY") or secret_key_parameter())
-
-
-def app_password() -> str:
-    """APP_PASSWORD if set (local runs); otherwise the SSM SecureString (on AWS, via the instance role)."""
-    if os.environ.get("APP_PASSWORD"):
-        return os.environ["APP_PASSWORD"]
-    import boto3
-    ssm = boto3.client("ssm", region_name=config.AWS_REGION)
-    return ssm.get_parameter(Name=config.APP_PASSWORD_PARAMETER, WithDecryption=True)["Parameter"]["Value"]
 
 
 def secret_key_parameter() -> str | None:
@@ -272,5 +286,4 @@ def secret_key_parameter() -> str | None:
         return None
     import boto3
     ssm = boto3.client("ssm", region_name=config.AWS_REGION)
-    return ssm.get_parameter(Name=config.APP_PASSWORD_PARAMETER.rsplit("/", 1)[0] + "/flask-secret-key",
-                             WithDecryption=True)["Parameter"]["Value"]
+    return ssm.get_parameter(Name=config.SECRET_KEY_PARAMETER, WithDecryption=True)["Parameter"]["Value"]
