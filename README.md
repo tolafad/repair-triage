@@ -45,7 +45,7 @@ Links, download steps and the facts the code relies on: `kb/README.md`. The poli
 
 | Choice | Why |
 |---|---|
-| **Python 3.12, Flask, gunicorn** | Fastest route to a working app in one week; boto3 and LangGraph are Python-first. A Spring Boot rebuild is planned separately |
+| **Python 3.14, Flask, gunicorn** | Fastest route to a working app in one week; boto3 and LangGraph are Python-first. A Spring Boot rebuild is planned separately |
 | **Claude Haiku 4.5 on Bedrock**, EU inference profile `eu.anthropic.claude-haiku-4-5-20251001-v1:0` | Cheapest current Claude model that reads images; reliable forced tool use for structured output. Claude 5.x was not enabled for these accounts (D6). The EU profile keeps tenant data in Europe (D13) |
 | **Bedrock Knowledge Base on S3 Vectors**, Titan Text Embeddings V2 | Managed retrieval with sources and page numbers; S3 Vectors avoids OpenSearch Serverless's standing cost (D4, D16) |
 | **LangGraph** (LangSmith tracing off) | The workflow as an explicit graph with early exits; reuses the course's LangGraph exercises. Traces stay in the AWS account in London (D7) |
@@ -83,7 +83,7 @@ Needs: Windows PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the 
 
 ```powershell
 uv sync                                   # installs the locked dependencies into .venv
-uv run pytest -q                          # 187 passed; no AWS needed
+uv run python -m pytest -q                          # 187 passed; no AWS needed
 
 $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools\triage_local.py --case N2          # one case end to end, saved to runs\

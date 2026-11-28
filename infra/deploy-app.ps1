@@ -63,7 +63,7 @@ foreach ($p in @("/gde-project2/kb-id", "/gde-project2/guardrail-id", "/gde-proj
 if ($SkipTests) { Write-Host "Skipping the unit tests (-SkipTests)." -ForegroundColor Yellow }
 else {
     Push-Location $Root
-    try { uv run pytest -q; if ($LASTEXITCODE -ne 0) { throw "Unit tests failed: not deploying (see -SkipTests)." } }
+    try { uv run python -m pytest -q; if ($LASTEXITCODE -ne 0) { throw "Unit tests failed: not deploying (see -SkipTests)." } }
     finally { Pop-Location }
 }
 

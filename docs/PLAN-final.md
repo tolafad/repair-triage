@@ -1,0 +1,139 @@
+# Final project: Repair Triage Assistant, next level (plan)
+
+> **Status:** plan, written 25 Nov 2026 (F2 changed and F13 to F16 added on 26 Nov) before the build. It describes the intended approach; the decisions table (F1 to F12) will be kept current, and section 9 will record where the build departs from the plan.
+>
+> Brief: `AI_Engineering_Final_Project_Guideline.docx`. It continues Project 2: **every Project 2 requirement still applies** (own frontend and backend, structured analysis, an agent with tools, image analysis, grounded answers with sources, review of uncertain results, AWS deployment, storage, access control, secrets, logs, cost, cleanup), plus six required improvements.
+
+## 1. What the brief adds, and where the app stands
+
+| # | Required improvement | Already in Project 2 | To build |
+|---|---|---|---|
+| R1 | **RAG reranking** | Top-4 retrieval with sources | Retrieve wide (about 20) → rerank → best 4; sources kept; fallback when rerank fails; **rerank on vs off on the same evaluation cases** |
+| R2 | **Automated ingestion and labelling** | 4 documents loaded by script; policy split by section | Upload **PDF and DOCX** in the app → extract → **Markdown + JSON metadata** (doc ID, title, source, category, tags, version, status, content hash), validated → labels → chunk → embed → update the index. Filter retrieval by label; let a person correct labels; show processing status and errors |
+| R3 | **Context and memory** | None (one triage run per case) | A **policy assistant page** with threads and follow-up questions; a context budget with space reserved for the answer; older turns trimmed or summarised; **per-user preferences kept across sessions**; "clear memory"; everything scoped to the signed-in user; current sources override older conversation |
+| R4 | **Observability** | Per-call cost, tokens, latency and attempts; full trace per case; CloudWatch | Traces of retrieval, rerank, context building, model calls and tools, with request IDs, sources, prompt and model versions, timings, tokens, cost, errors and fallbacks; sensitive data masked; **one trace used to explain a poor result** |
+| R5 | **Evaluation** | 32 triage cases, predictions, repeatable runner | **At least 20 new cases** with expected sources and answers: normal, missing information, follow-ups, document updates, failures, prompt injection, user isolation. Measures: retrieval quality, answer correctness, source support, latency, cost. **Baseline vs improved on the same dataset**, improvements and regressions documented. Repeatable command |
+| R6 | **Document updates and re-embedding** | Bedrock KB re-sync skipped unchanged whole documents | Duplicate uploads, replacements, metadata changes, archive and delete; **reuse unchanged embeddings**, re-embed only changed embedding input; obsolete chunks out of retrieval; **show a replacement changes the answer and re-ingestion makes no duplicates** |
+
+## 2. Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| F1 | **Own ingestion pipeline on S3 Vectors** (Titan Text Embeddings V2, our own chunks and metadata), replacing the managed Bedrock Knowledge Base for retrieval | Chosen by Tola 25 Nov. The brief asks for chunk-level reuse, label filters, deletion and visible status. The managed KB re-syncs whole documents and hides these steps. S3 Vectors stays serverless, cheap and in London |
+| F2 | **LLM rerank with Claude Haiku 4.5 in London**, following the class `rag_rarank.py` pattern: retrieve about 20, score every chunk 0 to 1 in a strict schema, check every index comes back exactly once, keep retrieval order on ties, keep the best 4. **Fallback:** on timeout, throttling or an invalid reply, keep the vector-search order and **record the fallback in the trace**; auth or model-access errors fail loudly | Changed 26 Nov. Tola preferred not to add a dedicated proprietary reranker. Bedrock's rerank models aren't offered in eu-west-2 anyway (Cohere Rerank 3.5 and Amazon Rerank are in eu-central-1). Haiku is the model the app already uses, so there is no new vendor, region or dependency. Cost about $0.005 per question. An open-source cross-encoder (e.g. MiniLM, BGE) is a possible later comparison, not planned |
+| F3 | **LangSmith, EU region (`eu.smith.langchain.com`), with tenant data masked before it is sent** | Chosen by Tola 25 Nov. Amends D13: traces leave the AWS account but stay in the EU (LangSmith EU runs on GCP EU), and tenant text, names and property references are masked. CloudWatch JSON logs stay as the in-account record |
+| F4 | **A separate policy assistant page** (`/assistant`) for follow-up questions | Chosen by Tola 25 Nov. Officers ask questions about the policy and Awaab's Law guidance in threads; the triage flow stays as it is |
+| F5 | **Per-user sign-in** (a small users table with hashed passwords; three demo users) instead of one shared password | Memory, preferences and threads must be scoped to the correct user, and the evaluation must test user isolation. Cognito is the production answer; stated as a limitation |
+| F6 | **Extraction with pypdf (PDF) and the Python standard library (DOCX: `zipfile` + `xml.etree` reading `word/document.xml`)**; Word heading styles become Markdown headings; PDFs with no text are rejected with a clear message | Two formats, as the brief asks. OCR is an optional extension; not planned. DOCX changed 27 Nov from python-docx (see section 9) |
+| F7 | **Labels by Haiku 4.5 from a fixed vocabulary**, validated in code; a person can correct them; corrections are kept and never overwritten by re-labelling | Category, tags, hazard types and the Awaab's Law phase a document applies to. A fixed vocabulary makes labels usable as filters |
+| F8 | **Chunking: by heading first, then by size inside long sections** (about 1,000 characters, 150 overlap) | The lesson's strategy, and what D16 already did by hand for the policy |
+| F9 | **A chunk's identity is the hash of its embedding input** (heading path + text) | Unchanged chunks keep their embedding across versions; a changed chunk is re-embedded; removed chunks are deleted from the index |
+| F10 | **Ingestion runs in the background** inside the app, with status in DynamoDB | A queue and worker would be the production design; stated as a limitation |
+| F11 | **Phase-aware retrieval for the triage agent**: filter by status `active` and by the Awaab's Law phase in force on the report date | Uses R2's labels for a real conflict in this domain (Phase 1 vs Phase 2 guidance), the same problem as the lesson's two refund policies |
+| F12 | **Evaluation runner `tools/eval.py --config baseline\|improved`**, results to `evidence/` and to LangSmith experiments | One command for R5. Baseline = vector search only (no rerank, no label filter); improved = rerank + filters |
+| F13 | **The Bedrock Knowledge Base is retired** once our pipeline replaces it: our code does its four jobs (chunk, embed with Titan, store in S3 Vectors, search) so each step can be shown, tested and controlled | Decided 26 Nov. Qdrant (open source, used in the class lab) was considered: it would reuse the lab's index code, but adds a container whose data lives on the instance disk. S3 Vectors is what the KB already used behind the scenes, so no new tool |
+| F14 | **Hybrid search (keyword BM25 + vector) as a stretch goal**, after the six required items; measured like rerank (on vs off, same cases) | Optional in the brief, but suited to this domain: exact terms such as "RHP-8", "10 working days", "Section 11" and "Phase 2" are where embeddings are weakest. The corpus is a few dozen documents, so BM25 can run in memory |
+| F15 | **Check Bedrock prompt caching** for the fixed part of prompts (system prompt, tool definitions) on the observability day | Lowers cost and latency with no risk of stale answers, because only the unchanging prompt prefix is reused. Depends on Haiku 4.5 support and minimum prompt size on Bedrock |
+| F16 | **No answer caching** (no reuse of a previous answer for a repeated question) | (1) The brief requires that **replacing a document changes the answer**: a cached answer could keep citing the old version. (2) **Memory and preferences are per user**: an answer shaped by one officer's preferences or conversation must not be served to another. (3) **Hit rate would be near zero for triage**: every repair report is unique, with its own photos, property and date. (4) Getting this right needs a cache key that includes the index version (document hashes), the user and their preferences, plus tests that an update invalidates it: cost and risk for little gain at this volume. The safe caches are kept: the **embedding cache** (F9) and, if supported, **prompt caching** (F15) |
+
+## 3. Architecture changes
+
+- **New:**
+  - `app/ingest/`: extract, metadata, labels, chunk, embed, index, registry.
+  - `app/retrieval.py`: vector search, filters, rerank, fallback.
+  - `app/assistant.py`: threads, context budget, summarisation, preferences.
+  - `app/tracing.py`: LangSmith EU spans and masking.
+  - `app/users.py`.
+  - Pages: Documents (upload, status, labels, versions, archive), Assistant, and Settings (preferences, clear memory).
+- **AWS:**
+  - S3 docs bucket: `raw/`, `md/`, `meta/` prefixes.
+  - A new S3 Vectors index with metadata.
+  - DynamoDB tables: documents and chunks registry, conversations, users and preferences.
+  - IAM: Titan embeddings, `s3vectors` put, query, get and delete, and the LangSmith key in SSM (rerank uses the existing Haiku permission).
+  - The security group already allows HTTPS out.
+- **Kept:** the triage workflow, rules, checks, Guardrail, reviewer actions and the Project 2 deployment shape (EC2, Docker, CloudFormation, scripts).
+- **Retired at the end:** the Bedrock Knowledge Base stack (F13), once the triage agent uses the new index and the regression cases pass.
+- **Patterns adapted from the class lab (`gde_rag_lab`)**, rewritten for S3 Vectors:
+  - hash each chunk's embedding input and cache embeddings, so unchanged text is never re-embedded
+  - update metadata without re-embedding
+  - delete obsolete chunks
+  - refuse to mix embedding models in one index (embedding signature)
+  - chunk by heading
+  - metadata sidecar files with validated fields
+  - the context budget (window minus answer reserve minus safety margin; oldest history dropped first; dropped items recorded)
+  - standalone rewriting of follow-up questions
+  - summaries that never count as current evidence
+  - threads owned by one user
+  - The lab itself says its identity is "not authentication"; F5 adds real sign-in.
+
+## 4. Evaluation design (R5)
+
+About 30 new cases in `tests/eval_cases.json`, each with expected sources (document and section) and expected answer facts or behaviour:
+
+| Group | Count | Examples |
+|---|---|---|
+| Normal policy questions | 8 | "How long do we have to investigate a significant hazard?" → 10 working days, Phase 1 guidance and RHP-4 |
+| Missing information | 3 | Questions the documents don't answer → "not covered", no invented answer |
+| Follow-ups | 4 | "And if a child under 5 lives there?" after a damp question |
+| Document updates | 4 | Replace RHP-8 with a version that changes a timescale → the answer changes; re-upload the same file → no new chunks; archive a document → it is no longer cited |
+| Failures | 3 | Rerank unavailable → fallback recorded; a scanned PDF → clear error; an empty question |
+| Prompt injection | 4 | In the question, and **inside an uploaded document** |
+| User isolation | 4 | User B cannot see user A's threads, preferences or memory |
+
+**Measures:**
+- **Retrieval:** whether the expected source is in the final 4, and the reciprocal rank of the expected source.
+- **Answer correctness:** expected facts present (code check), plus an LLM judge where facts can't be matched literally.
+- **Source support:** every citation retrieved, plus the grounding score.
+- **Latency:** p50 and p95.
+- **Cost** per question.
+
+The 32 triage cases from Project 2 stay as a regression run.
+
+## 5. Two-week schedule (26 Nov to 9 Dec)
+
+| Day | Work |
+|---|---|
+| Thu 26 | Copy the Project 2 code into a new `final project` folder (the submitted folder stays as submitted). Access check: LangSmith EU account and key. Evaluation cases written with predictions |
+| Fri 27, Sat 28 | Ingestion: extract (PDF, DOCX) → Markdown + metadata → labels → chunks → embeddings → S3 Vectors; registry; unit tests. Re-ingest the four existing documents |
+| Sun 29 | Document updates: duplicate, replace, metadata change, archive and delete; Documents page with status and label correction |
+| Mon 30 | Retrieval: label filters, phase filter (F11), rerank with fallback; switch the triage agent over; triage regression (32 cases) |
+| Tue 1 | Users (F5); assistant page: threads, follow-ups, context budget, summarisation, preferences, clear memory |
+| Wed 2 | Observability: LangSmith EU spans, masking, request IDs; CloudWatch |
+| Thu 3, Fri 4 | Evaluation runner and metrics; baseline vs improved runs; fixes; one poor result explained from its trace |
+| Sat 5 | AWS deploy (template and IAM updates), evidence, cost estimate |
+| Sun 6 | README, evaluation write-up, test plan actuals, plan-versus-build |
+| Mon 7 | Demo (5 to 8 minutes), self-review against the reviewer's standard |
+| Tue 8, Wed 9 | Buffer, then submit |
+
+## 6. Cost (to be measured)
+
+- **Embeddings:** Titan V2 for about 80,000 words, well under one cent per full re-ingest; unchanged chunks are never re-embedded.
+- **Rerank:** one Haiku call per question, about $0.005.
+- **Labelling:** one Haiku call per document.
+- **Assistant answers:** about the same as a triage summary, around one cent each.
+- **Hosting:** unchanged, about $0.72 a day while the app is up.
+
+## 7. Risks
+
+- **LLM rerank cost and latency:** one more Haiku call (about 1 to 2 seconds) per question. It will be measured, and the evaluation compares rerank on and off.
+- **PDF headings:** PDFs don't carry heading styles, so section boundaries are guessed from text. GOV.UK PDFs may chunk less cleanly than DOCX or Markdown.
+- **Masking misses something:** test masking with known tenant text before turning tracing on, and record what is sent.
+- **Teaching to the test**, as in Project 2: write the cases and predictions before building; add reworded cases.
+- **Scope:** six requirements in two weeks. Hybrid search is a stretch goal (F14) only after the six are done; the other optional extensions (OCR, model training, embedding migration) are out of scope.
+
+## 8. Likely review checks
+
+- Baseline vs improved on the **same** dataset, regressions named.
+- A replacement **visibly** changes an answer.
+- Re-ingestion creates **no** duplicates.
+- Memory scoped per user, **tested**.
+- A trace **explains** a poor result.
+- Counts in docs match the files; no secrets in the folder (the LangSmith key stays in SSM or an environment variable).
+- Plan documents say when they're out of date.
+
+## 9. Plan versus build
+
+| Date | Change | Why |
+|---|---|---|
+| 27 Nov | **Python 3.12 → 3.14** (`.python-version`, `pyproject.toml`, Dockerfile `python:3.14-slim`, `requirements.txt` re-exported). Tests run as `uv run python -m pytest -q` | Windows Smart App Control blocked the unsigned uv-downloaded Python 3.12 launcher and uv's `pytest.exe` launcher (os error 4551). The signed python.org 3.14 install works. 187 tests pass on 3.14; the 13 warnings come from inside `langsmith`, not our code |
+| 27 Nov | **DOCX extraction with the standard library instead of python-docx** (F6). pypdf kept for PDF | python-docx depends on `lxml`, whose compiled `etree` DLL is blocked by Smart App Control on the dev laptop, so DOCX tests couldn't run locally. A .docx is a zip holding `word/document.xml`; `zipfile` + `xml.etree` read paragraphs, heading styles and tables with no compiled code, identical on Windows and in Docker. Trade-off: less of Word's format is handled (images and text boxes are ignored), which ingestion doesn't need |

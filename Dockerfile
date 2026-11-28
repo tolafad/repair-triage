@@ -1,7 +1,7 @@
 # Repair Triage web app. Built and pushed by infra/deploy-app.ps1; runs on the EC2 instance.
 # No credentials in the image: boto3 uses the EC2 instance role; the sign-in password and
 # session key come from SSM Parameter Store at start-up.
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 ARG APP_VERSION=dev
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 APP_VERSION=$APP_VERSION
