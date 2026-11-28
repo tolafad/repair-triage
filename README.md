@@ -25,12 +25,12 @@ A LangGraph workflow (`app/workflow.py`, drawn in `docs/workflow.png`). Green st
 | 3. Extract | Claude Haiku 4.5 turns the report into structured facts (forced tool call, pydantic-validated). "Not a repair" stops here | `app/extraction.py`, `app/prompts/extraction_v2.md` |
 | 4. Photos | Haiku reads each photo: matches the report? quality? hazards seen? | `app/vision.py`, `app/prompts/vision_v2.md` |
 | 5. Rules | Priority P1 to P5 from policy RHP-1 to 15; Awaab's Law Phase 1 or 2 by report date; working days with England and Wales bank holidays | `app/rules/` |
-| 6. Agent | Haiku with three tools: `search_policy` (Knowledge Base), `get_property_history` (bound to this case, takes no ID), `submit_summary`. At most 3 searches, enforced in code | `app/agent.py`, `app/prompts/agent_v2.md` |
+| 6. Agent | Haiku with three tools: `search_policy` (our index: phase filter + Haiku rerank, `app/retrieval.py`), `get_property_history` (bound to this case, takes no ID), `submit_summary`. At most 3 searches, enforced in code | `app/agent.py`, `app/prompts/agent_v2.md` |
 | 7. Checks | Sentences with a priority, date or timescale the rules didn't produce are removed (and listed for the officer); citations must be retrieved passages; a Guardrail grounding score is recorded | `app/checks.py`, `app/guard.py` |
 
 Every case ends in one of: `rejected` (form shown again, nothing stored), `not_a_repair`, `triaged`, `needs_review`, or `manual_triage` (the AI service failed after 4 attempts; the case is kept for a person).
 
-## Knowledge Base sources
+## Source documents
 
 | Document | Source |
 |---|---|
@@ -47,8 +47,8 @@ Links, download steps and the facts the code relies on: `kb/README.md`. Document
 |---|---|
 | **Python 3.14, Flask, gunicorn** | Fastest route to a working app in one week; boto3 and LangGraph are Python-first. A Spring Boot rebuild is planned separately |
 | **Claude Haiku 4.5 on Bedrock**, EU inference profile `eu.anthropic.claude-haiku-4-5-20251001-v1:0` | Cheapest current Claude model that reads images; reliable forced tool use for structured output. Claude 5.x was not enabled for these accounts (D6). The EU profile keeps tenant data in Europe (D13) |
-| **Bedrock Knowledge Base on S3 Vectors**, Titan Text Embeddings V2 | Managed retrieval with sources and page numbers; S3 Vectors avoids OpenSearch Serverless's standing cost (D4, D16) |
-| **LangGraph** (LangSmith tracing off) | The workflow as an explicit graph with early exits; reuses the course's LangGraph exercises. Traces stay in the AWS account in London (D7) |
+| **Own ingestion pipeline on S3 Vectors**, Titan Text Embeddings V2, Haiku rerank | Labels, versions, re-embedding only changed chunks and a phase filter, which a managed Knowledge Base doesn't give us (F1, F2, F11). S3 Vectors avoids OpenSearch Serverless's standing cost. Project 2 used a Bedrock Knowledge Base (D4, D16) |
+| **LangGraph**, traced to **LangSmith EU** when `TRACING=langsmith` | The workflow as an explicit graph with early exits; reuses the course's LangGraph exercises (D7). Traces go to LangSmith's EU region with tenant details masked first (F3); off by default |
 | **Bedrock Guardrails** via `ApplyGuardrail` | Prompt-attack detection and grounding scores without a second model call (D17) |
 | **EC2 + Docker** | Simplest hosting for a synchronous web app; one container image runs the same locally and on AWS |
 | **DynamoDB + S3** | Cases (one item each, conditional write for decisions) and photos; no standing cost |
@@ -59,10 +59,10 @@ All decisions with their reasons: `docs/PLAN.md` section 4 (D1 to D17).
 ## Repository layout
 
 ```
-app/            web app (web.py, templates/, static/), workflow, model steps, prompts/, rules/, store.py
+app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, assistant.py, tracing.py, users.py
 infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
-kb/             Knowledge Base source documents (policy + 3 GOV.UK PDFs)
-tests/unit/     187 unit tests (no AWS, no model calls)
+kb/             source documents (policy + 3 GOV.UK PDFs), ingested by app/ingest/
+tests/unit/     415 unit tests (no AWS, no model calls)
 tests/cases.json  32 end-to-end cases run against the real model by tools/triage_local.py
 tests/photos/   test photos (AI-generated, see SOURCES.md) and generated bad files
 tools/          triage_local.py (test runner), docs.py, users.py, sync_docs.py, label_docs.py, check_*.py smoke tests, draw_workflow.py
@@ -75,25 +75,25 @@ evidence/       NOT in this repo (git-ignored): local test-run output, see note 
 
 The docs cite files such as `evidence/18-full-run-2.txt` and `evidence/27-teardown.png`. That folder is **not included in this repository**. It holds output from my own test runs (run transcripts and screenshots from the AWS console and terminal), which contain account identifiers, local paths and IP addresses, so it is git-ignored.
 
-To reproduce it, run the test cases yourself and capture the output: `uv run python tools/triage_local.py --all` runs the 32 cases in `tests/cases.json` (this calls the real model and costs about $0.40), and you can save the console output or take screenshots into a local `evidence/` folder. Your results will differ in wording, token counts and cost from the numbers quoted in the docs.
+To reproduce it, run the test cases yourself and capture the output: `uv run python tools/triage_local.py --all` runs the 32 cases in `tests/cases.json` (this calls the real model and costs about $0.77), and you can save the console output or take screenshots into a local `evidence/` folder. Your results will differ in wording, token counts and cost from the numbers quoted in the docs.
 
 ## Run it locally
 
-Needs: Windows PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI with a **named profile** for an account that has Bedrock access to Claude Haiku 4.5 in eu-west-2, and the Knowledge Base and Guardrail deployed (next section). No keys go in the project: boto3 reads the profile.
+Needs: Windows PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI with a **named profile** for an account that has Bedrock access to Claude Haiku 4.5 in eu-west-2, Titan Text Embeddings V2, and the vector index (`infra\deploy-vectors.ps1`) and Guardrail deployed (next section). No keys go in the project: boto3 reads the profile.
 
 ```powershell
 uv sync                                   # installs the locked dependencies into .venv
-uv run python -m pytest -q                          # 187 passed; no AWS needed
+uv run python -m pytest -q                          # 415 passed; no AWS needed
 
 $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools\triage_local.py --case N2          # one case end to end, saved to runs\
-uv run python tools\triage_local.py --all              # all 32 cases, about $0.40
+uv run python tools\triage_local.py --all              # all 32 cases, about $0.77 (our index + rerank)
 
 uv run python tools/users.py add tola --role editor   # once; hidden password prompt (F5)
-uv run flask --app "app.web:create_default_app()" run  # http://127.0.0.1:5000
+uv run flask --app "app.web:create_default_app()" run  # http://127.0.0.1:5000 (also Documents and Assistant pages)
 ```
 
-Locally, cases are stored in `runs\web` (SQLite and a photo folder, git-ignored). The Knowledge Base and Guardrail IDs are read from SSM Parameter Store, where their stacks publish them; set `KB_ID`, `GUARDRAIL_ID` and `GUARDRAIL_VERSION` to override.
+Locally, everything is stored under `runs\` (git-ignored): cases in `runs\web`, users in `runs\users.sqlite`, assistant threads and preferences in `runs\assistant.sqlite`, and the document registry and files. The vector bucket and index names and the Guardrail ID are read from SSM Parameter Store, where their stacks publish them; set `GUARDRAIL_ID` and `GUARDRAIL_VERSION` to override. `RETRIEVAL` chooses triage retrieval: `improved` (default), `improved-k10`, `baseline`, or `kb` (Project 2's Knowledge Base, for comparison only).
 
 ### Tracing (optional): LangSmith EU
 
@@ -140,7 +140,9 @@ What `infra/app.yaml` creates: one EC2 t3.small running the container (IMDSv2, e
 
 ## Evaluation in one paragraph
 
-32 end-to-end cases (normal, edge, date boundaries, decision probes, reworded robustness cases) with expected outcomes and predictions written before the build; 187 unit tests. Three prompts went from v1 to v2, each for a measured failure (an insecure door read as routine; a bucket drip read as uncontrolled water; the agent restating home details). Full run 2 with everything on passed 23 of 26; the three failures were a test expectation, a lost summary and a grounding flag, all fixed. **Full run 3 on the final code passed 32 of 32**, including the six reworded cases, for $0.42 (`evidence/28-full-run-3.txt`). Two Guardrail settings were chosen by measurement: prompt-attack strength LOW (HIGH and MEDIUM flagged an ordinary report as an attack), and grounding recorded but not used to flag (correct summaries scored anywhere from 0.05 to 0.97). Details, prompt log and limitations: `docs/evaluation.md`.
+**Project 2 (as submitted):** 32 end-to-end cases (normal, edge, date boundaries, decision probes, reworded robustness cases) with expected outcomes and predictions written before the build; 187 unit tests. Three prompts went from v1 to v2, each for a measured failure (an insecure door read as routine; a bucket drip read as uncontrolled water; the agent restating home details). Full run 2 with everything on passed 23 of 26; the three failures were a test expectation, a lost summary and a grounding flag, all fixed. **Full run 3 on the final code passed 32 of 32**, including the six reworded cases, for $0.42 (`evidence/28-full-run-3.txt`). Two Guardrail settings were chosen by measurement: prompt-attack strength LOW (HIGH and MEDIUM flagged an ordinary report as an attack), and grounding recorded but not used to flag (correct summaries scored anywhere from 0.05 to 0.97). Details, prompt log and limitations: `docs/evaluation.md`.
+
+**Final project so far:** the same 32 cases pass 32 of 32 on our own index with the phase filter and rerank ($0.77, `evidence/37-regression-improved/`); the retrieval smoke test found the expected source for 5 of 5 questions with the improved configuration and 4 of 5 with the baseline (`evidence/36`). The baseline vs improved evaluation on the new question set (plan R5) is still to run. Test plan sections H to Q: `docs/test-plan.md`.
 
 ## Known limitations
 
