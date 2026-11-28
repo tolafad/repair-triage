@@ -135,6 +135,16 @@ class DocumentSearch:
         self.trace: list[dict] = []
 
     def search(self, query: str) -> list[Passage]:
+        from app.tracing import tracer
+        with tracer().span("search", "retriever", inputs={"query": query, "config": self.config.name}) as span:
+            found = self._search(query)
+            span.end({"trace": self.trace[-1],
+                      "documents": [{"page_content": p.text, "metadata": {"id": p.id, "source": p.source,
+                                                                          "page": p.page, "key": p.uri}}
+                                    for p in found]})
+            return found
+
+    def _search(self, query: str) -> list[Passage]:
         self.queries.append(query)
         cfg = self.config
         record = {"query": query, "config": cfg.name, "filter": None, "retrieved": [],

@@ -135,6 +135,23 @@ class Bedrock:
     def converse(self, purpose: str, log: CallLog, messages: list, system: str | None = None,
                  tool_config: dict | None = None, max_tokens: int = 1024,
                  temperature: float = 0.0) -> dict:
+        """One model call, traced as an 'llm' span (inputs and outputs masked by the tracer's client)."""
+        from app.tracing import tracer
+        with tracer().span(f"bedrock:{purpose}", "llm",
+                           inputs={"purpose": purpose, "system": system, "messages": messages},
+                           metadata={"ls_model_name": self.model_id, "ls_provider": "amazon_bedrock"}) as span:
+            response = None
+            try:
+                response = self._converse(purpose, log, messages, system, tool_config, max_tokens, temperature)
+                return response
+            finally:
+                call = log.calls[-1]
+                span.end({"output": (response or {}).get("output"), **asdict(call),
+                          "usage_metadata": {"input_tokens": call.input_tokens, "output_tokens": call.output_tokens,
+                                             "total_tokens": call.input_tokens + call.output_tokens}})
+
+    def _converse(self, purpose: str, log: CallLog, messages: list, system: str | None,
+                  tool_config: dict | None, max_tokens: int, temperature: float) -> dict:
         call = ModelCall(purpose=purpose, model_id=self.model_id)
         log.calls.append(call)
         kwargs = {"modelId": self.model_id, "messages": messages,

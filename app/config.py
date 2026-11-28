@@ -54,5 +54,9 @@ UPLOADS_BUCKET = os.environ.get("UPLOADS_BUCKET", "")
 USERS_DB = os.environ.get("USERS_DB", "runs/users.sqlite")
 # Assistant threads, summaries and preferences (F4, R3); DynamoDB with the deployment.
 ASSISTANT_DB = os.environ.get("ASSISTANT_DB", "runs/assistant.sqlite")
+# Observability (R4, F3): "off" or "langsmith" (EU endpoint, masked; key in SSM). Not
+# LANGSMITH_TRACING, which app/tracing.py refuses because it would trace unmasked.
+TRACING = os.environ.get("TRACING", "off")
+LANGSMITH_PROJECT = os.environ.get("LANGSMITH_PROJECT", "gde-final-repair-triage")
 # The Flask session key on AWS (SSM SecureString), shared by all gunicorn workers.
 SECRET_KEY_PARAMETER = os.environ.get("SECRET_KEY_PARAMETER", "/gde-project2/flask-secret-key")

@@ -44,6 +44,18 @@ class CaseResult:
 def run_case(bedrock: Bedrock, text: str, property_ref: str, photos: list[tuple[str, bytes]],
              reported_at: datetime, properties: dict[str, dict],
              search_factory: Callable[..., PolicySearch] | None = None, guard=None) -> CaseResult:
+    from app.tracing import tracer
+    with tracer().span("triage", "chain", inputs={"text": text, "property_ref": property_ref,
+                                                  "photos": [{"name": n, "bytes": len(b)} for n, b in photos],
+                                                  "reported_at": reported_at.isoformat()}) as span:
+        result = _run_case(bedrock, text, property_ref, photos, reported_at, properties, search_factory, guard)
+        span.end({"status": result.status, "priority": (result.decision or {}).get("priority"),
+                  "review_reasons": result.review_reasons, "calls": len(result.calls),
+                  "cost_usd": result.total_cost_usd})
+        return result
+
+
+def _run_case(bedrock, text, property_ref, photos, reported_at, properties, search_factory, guard) -> CaseResult:
     log = CallLog()
     graph = build_graph(bedrock, properties, search_factory or (lambda **_: PolicySearch()), guard)
     s = graph.invoke({"text": text, "property_ref": property_ref, "photos": photos,

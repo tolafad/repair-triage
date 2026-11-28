@@ -6,8 +6,9 @@
     (validate -> END when rejected)
 
 Nodes call the app's own modules (bedrock.py, rules, kb.py), not LangChain models.
-LangSmith tracing is off: the per-case trace is the CallLog plus the state below,
-stored with the case in our own account (decision D13).
+The per-case record is the CallLog plus the state below, stored with the case in our own
+account (D13). With TRACING=langsmith, each node is also a LangSmith EU span, masked
+(app/tracing.py, F3).
 """
 import json
 from datetime import datetime

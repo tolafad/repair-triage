@@ -257,6 +257,17 @@ class Assistant:
 
     def ask(self, owner: str, question: str, thread_id: str | None = None) -> tuple[str, dict]:
         """(thread_id, turn). Raises QuestionRefused, ThreadNotFound or BedrockError."""
+        from app.tracing import tracer
+        with tracer().span("assistant", "chain", inputs={"question": question, "thread_id": thread_id},
+                           metadata={"user": owner}) as span:
+            tid, turn = self._ask(owner, question, thread_id)
+            span.end({"thread_id": tid, "standalone": turn["standalone"], "answer": turn["answer"],
+                      "cited": turn["cited"], "not_covered": turn["not_covered"],
+                      "rewrite_fallback": turn["trace"]["rewrite_fallback"], "context": turn["trace"]["context"],
+                      "cost_usd": turn["cost_usd"]})
+            return tid, turn
+
+    def _ask(self, owner: str, question: str, thread_id: str | None) -> tuple[str, dict]:
         question = (question or "").strip()
         if not question:
             raise QuestionRefused("Type a question.")

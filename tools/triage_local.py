@@ -148,11 +148,15 @@ def main():
     if not ids or unknown:
         sys.exit(f"Give --case <ID> or --all. Unknown: {unknown}. Known: {known}")
     if not os.environ.get("AWS_PROFILE"):
-        sys.exit('Set the account first:  $env:AWS_PROFILE = "class"')
+        sys.exit('Set the account first:  $env:AWS_PROFILE = "personal"')
 
     identity = boto3.Session(region_name=config.AWS_REGION).client("sts").get_caller_identity()
     print(f"Account {identity['Account']} · profile {os.environ['AWS_PROFILE']} · "
           f"{config.AWS_REGION} · {config.MODEL_ID}")
+
+    from app import tracing
+    tracing.configure(config.TRACING, config.LANGSMITH_PROJECT)   # TRACING=langsmith: EU, masked (Q11)
+    print(f"Tracing: {config.TRACING}")
 
     # Real waits even for fault-injection cases: on 8 Nov, E12b's two injected failures used
     # up two attempts with no wait and a real throttle then hit the last one.
@@ -176,6 +180,7 @@ def main():
             passed += run_one(case_id, bedrock, search_factory=factory, guard=guard)
             time.sleep(args.pause)   # stay under the account's request rate
     print(f"\n{passed}/{total} passed")
+    tracing.flush()
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import secrets
+import uuid
 from datetime import date, datetime, timezone
 from functools import wraps
 from pathlib import Path
@@ -35,6 +36,7 @@ from app import config
 from app.checks import PRIORITY_NAMES, decision_wording
 from app.rules.phases import to_uk
 from app.store import OPEN, AlreadyDecided, CaseNotFound, new_case_id
+from app.tracing import request_id
 from app.users import SignInFailed, UserStore
 from app.web_documents import register_document_routes
 from app.validation import MAX_PHOTOS, detect_image_format
@@ -58,6 +60,18 @@ def short_deadline(dl: dict | None) -> str:
     return "—"
 
 
+class RequestIdFilter(logging.Filter):
+    """Adds the request ID to the app's JSON log lines."""
+    def filter(self, record):
+        rid = request_id.get()
+        if rid and isinstance(record.msg, str) and record.msg.startswith("{") and not record.args:
+            try:
+                record.msg = json.dumps({**json.loads(record.msg), "request_id": rid})
+            except ValueError:
+                pass
+        return True
+
+
 Runner = Callable[[str, str, list[tuple[str, bytes]], datetime], object]
 
 
@@ -72,10 +86,24 @@ def create_app(store, runner: Runner, properties: dict[str, dict], users: UserSt
     # Flask's logger inherits WARNING, so the case_created / case_decided INFO lines were
     # dropped on AWS (only gunicorn's access log reached CloudWatch, 11 Nov). Log at INFO.
     app.logger.setLevel(logging.INFO)
+    app.logger.addFilter(RequestIdFilter())
     app.config.update(SECRET_KEY=secret_key or secrets.token_hex(32), MAX_CONTENT_LENGTH=MAX_REQUEST_BYTES,
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 
     # ---- helpers -----------------------------------------------------------------
+    @app.before_request
+    def assign_request_id():
+        # A new ID per request; an incoming X-Request-ID is not trusted (Q9). It goes in every
+        # JSON log line and the trace metadata, so a CloudWatch line finds its LangSmith trace.
+        g.request_id = uuid.uuid4().hex
+        request_id.set(g.request_id)
+
+    @app.after_request
+    def send_request_id(response):
+        if "request_id" in g:
+            response.headers["X-Request-ID"] = g.request_id
+        return response
+
     def csrf_token() -> str:
         if "csrf" not in session:
             session["csrf"] = secrets.token_urlsafe(32)
@@ -282,6 +310,8 @@ def create_default_app() -> Flask:
     from app.pipeline import run_case
     from app.store import DynamoStore, LocalStore
 
+    from app import tracing
+    tracing.configure(config.TRACING, config.LANGSMITH_PROJECT)   # refuses unsafe settings (F3)
     properties = {p["property_ref"]: p for p in json.loads(Path(config.PROPERTIES_FILE).read_text(encoding="utf-8"))}
     bedrock = Bedrock()
     # Retrieval (F1, F13): our index with filters and rerank, or the Project 2 Knowledge
