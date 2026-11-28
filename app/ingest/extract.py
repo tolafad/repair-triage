@@ -74,8 +74,7 @@ def extract(data: bytes, filename: str | None = None) -> Extracted:
     try:
         if file_type == "pdf":
             pages = _pdf_pages(data)
-            markdown = "\n\n".join(f"<!-- page {p.number} -->\n\n{p.text}" for p in pages)
-            return Extracted("pdf", markdown, sha, tuple(pages))
+            return Extracted("pdf", pdf_markdown(pages), sha, tuple(pages))
         return Extracted("docx", _docx_markdown(data), sha)
     except ExtractionError as exc:
         if filename:
@@ -103,6 +102,88 @@ def _pdf_pages(data: bytes) -> list[Page]:
             "This PDF has no text layer (it may be scanned). Upload a text PDF or a Word file."
         )
     return pages
+
+
+_NUMBERED = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+([A-Z‘“'\"(].{0,99})$")
+_PARENT_MAX = 60
+_CONTENTS = re.compile(r"^(table of )?contents$", re.IGNORECASE)
+_MAX_JUMP = 3  # a top-level number may skip ahead this far (a wrapped title can be missed)
+_CONTENTS_DENSITY = 0.7
+
+
+def _is_parent_title(line: str) -> bool:
+    """A short unnumbered title such as 'Damp and mould' (not a sentence fragment)."""
+    return (
+        2 <= len(line) <= _PARENT_MAX
+        and line[0].isupper()
+        and line[-1] not in ".,;:"
+        and not _NUMBERED.match(line)
+        and not _CONTENTS.match(line)
+    )
+
+
+def pdf_markdown(pages: list[Page]) -> str:
+    """Page text to Markdown, guessing headings (PDFs carry no heading styles).
+
+    Rules (docs/test-plan.md section I): a numbered title ('1.4 Who…') is a heading
+    when its top number continues the numbering (up to _MAX_JUMP ahead), so list
+    items restarting at '1.' stay text; the numbered list after a 'Contents' line,
+    and pages that are mostly numbered lines, are left as text; a short unnumbered
+    line right before a '1.' title is a parent heading (the hazard name in the
+    triage guide) and restarts the numbering under it.
+    """
+    top = 0           # current top-level section number
+    under_parent = False
+    out_pages: list[list[str]] = []
+    last: tuple[list[str], int] | None = None  # previous plain line, possibly on an earlier page
+
+    for page in pages:
+        lines = [re.sub(r"\s+", " ", l).strip() for l in page.text.splitlines()]
+        lines = [l for l in lines if l]
+        numbered = sum(1 for l in lines if _NUMBERED.match(l))
+        is_contents = len(lines) >= 5 and numbered >= _CONTENTS_DENSITY * len(lines)
+        in_contents_list = False
+        out: list[str] = []
+        for line in lines:
+            # A wrapped title: the line after a heading starts lower-case and is short.
+            if out and out[-1].startswith("#") and line[0].islower() and len(line) <= _PARENT_MAX:
+                out[-1] += " " + line
+                continue
+            if _CONTENTS.match(line):
+                in_contents_list = True
+                out.append(line)
+                last = None
+                continue
+            m = None if is_contents else _NUMBERED.match(line)
+            if in_contents_list:
+                if m:
+                    out.append(line)
+                    continue
+                in_contents_list = False
+            if m:
+                parts = [int(x) for x in m.group(1).split(".")]
+                n, depth = parts[0], len(parts)
+                if depth == 1 and n == 1 and last and _is_parent_title(last[0][last[1]]):
+                    page_lines, i = last
+                    page_lines[i] = "# " + page_lines[i]
+                    under_parent, top = True, 1
+                    out.append("#" * (depth + 1) + " " + line)
+                    last = None
+                    continue
+                if (depth == 1 and top < n <= top + _MAX_JUMP) or (depth > 1 and n in (top, top + 1)):
+                    top = n
+                    out.append("#" * (depth + under_parent) + " " + line)
+                    last = None
+                    continue
+            out.append(line)
+            last = (out, len(out) - 1)
+        out_pages.append(out)
+
+    blocks = []
+    for page, out in zip(pages, out_pages):
+        text = "\n".join(f"\n{l}\n" if l.startswith("#") else l for l in out)
+        blocks.append(f"<!-- page {page.number} -->\n\n{text.strip()}")
+    return re.sub(r"\n{3,}", "\n\n", "\n\n".join(blocks))
 
 
 # --- DOCX -------------------------------------------------------------------------------
