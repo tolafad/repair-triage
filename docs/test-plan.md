@@ -371,6 +371,52 @@ Module `app/tracing.py`. Tracing is **off unless switched on** (`TRACING=langsmi
 | Q12 | **Live**: explain one poor result from its trace (R4): improved Q2 kept an example letter (Phase 2 guidance p.35) as S2 (O12) | Trace shows its vector rank and rerank score, and why it was kept | The letter scores high on both because it repeats the question's wording || Explained 28 Nov from the trace saved in `evidence/36` (retrieved keys and scores, rerank scores, kept), with the chunk texts read back from the index by key: `evidence/42-q12-poor-result-trace.txt`. **Prediction half right.** The letter was only **6th by vector score** (0.591), not high; it was the **rerank** that lifted it, scoring it **0.9**, second only to the 10-working-day rule (0.95). **Why:** (1) the chunk (Phase 2 guidance p.35, section 7.2 "Written summary template") straddles two things: the end of the blank template ("[email address]. Yours sincerely, [Officer name]") and the start of an example letter to "Mr Smith" that says "Awaab's Law means that we must: investigate…", so it does state the timescale, in letter form; (2) the reranker scores whether a chunk answers the question and has no notion that a template or example is weaker evidence than the rule itself; (3) nothing in the chunk's labels marks it as an example. **What the trace also shows:** rerank fixed a worse problem. The vector top 5 were all from the hazards triage guidance (what makes damp *significant*, prompt questions, scenarios), none giving the timescale; the reranker scored them 0.2 to 0.3 and lifted the actual rule from **12th to 1st** and the regulation 5 duty from 14th to 3rd. **Possible fixes (not made; for the evaluation to measure):** mark template and example sections at ingestion (from the heading) and tell the reranker to prefer rules over examples; or keep templates in their own chunks |
 | Q13 | **Prompt caching (F15)**: the same assistant prompt twice with a `cachePoint` | Either cache read tokens > 0 on the second call (record the saving), or a documented reason it doesn't apply (prompt below the minimum, or not offered for this model/region) | Doesn't apply. Checked 28 Nov in the Bedrock prompt caching guide and the Haiku 4.5 model card (docs.aws.amazon.com): **Haiku 4.5 needs at least 4,096 tokens before a cache checkpoint**; our system prompts are 950 to 1,800 characters (about 250 to 450 tokens) and the longest repeated prefix (agent prompt + tools + report, re-sent on agent turn 2) is about 2,400 tokens. `tools/check_prompt_cache.py` (written before the run): **real** prompt twice → 0 cache write, 0 cache read; **padded** (14 copies, about 5,000 tokens) → about 5,000 written on call 1 and read on call 2 (shows the feature works here) || Run 28 Nov, `evidence/43-prompt-cache.json`. **Prediction right.** Real agent prompt: 460 input tokens, 0 cache write and 0 cache read on both calls (below the 4,096 minimum, the cache point is ignored without an error). Padded: 6,091 tokens written to the cache on call 1 and read from it on call 2 (only 24 uncached input tokens each), so caching works for this model and region. **Decision (F15): no prompt caching.** No prefix we re-send reaches 4,096 tokens: triage prompts are 250 to 2,400 tokens, and the assistant's and reranker's large parts (passages, chunks) change with every question. Padding prompts to reach the minimum would cost more, not less |
 
+## R. Evaluation: baseline vs improved on the assistant (final project, R5/F12; written 28 Nov before `tools/eval.py` and before any run)
+
+**Cases:** `tests/eval_cases.json`, 30 cases in the groups of plan section 4 (normal 8, missing information 3, follow-ups 4, document updates 4, failures 3, prompt injection 4, user isolation 4). Every expected answer cites the document section it comes from (`why`). `tests/unit/test_eval_cases.py` keeps the file well formed and the counts equal to the plan.
+
+**Runner:** `tools/eval.py --config baseline|improved|improved-k10|all`. It drives the real `Assistant` (the same code as the page) with a separate assistant database under `runs/eval/` and eval-only users (`eval-a`, `eval-b`), and a fixed "today" per case (`asked_on`), so the phase filter is deterministic.
+- **Run once per configuration** (`per_config`): normal, missing, follow-ups and the injections in the question or conversation (I1, I2, I4): 23 answers per configuration.
+- **Run once, with `improved`:** document updates (U1 to U4), the injected document (I3), failures and isolation. These test behaviour, not retrieval quality. U1 to U4 change the **real** index: the policy is replaced with `tests/docs/policy-rhp8-v2.docx` (RHP-8 says a contained leak is completed within **3** working days), then replaced back with the original file, archived and restored. Every step goes through `DocumentService`, so versions and the processing log record it.
+- Results per answer: `evidence/44-eval-<config>.json` (answer, kept passages, retrieval trace, calls, cost, latency, pass/fail per check); a summary table printed and saved.
+
+**Measures:**
+| Measure | How |
+|---|---|
+| Retrieval hit | An expected source (document, and section heading if given) is among the 4 kept passages |
+| Reciprocal rank | 1 / position of the first expected source in the kept 4 (0 if absent); mean over turns |
+| Wrong-phase passages | Kept passages from the other Awaab's Law phase's guidance |
+| Facts | Every `facts` regex matches the answer; no `forbidden` regex matches |
+| Not covered | `not_covered` set where expected, and no invented timescale or amount |
+| Citations | Every cited ID was retrieved (already enforced by the code; counted) |
+| Rewrite | The follow-up's standalone question contains the earlier topic (`rewrite_contains`) |
+| Latency, cost | p50 and p95 per answer; cost per answer from token usage |
+
+**Predictions (written before the run):**
+| Group | Baseline | Improved | Improved-k10 |
+|---|---|---|---|
+| Retrieval hit (19 turns with expected sources) | about 13/19: misses the phase cases (N2, N7, F1 turn 1) and some policy sections | about 17/19 | within 1 of improved |
+| Mean reciprocal rank | about 0.5 | about 0.8 | about 0.75 |
+| Wrong-phase passages | several (as O12) | 0 | 0 |
+| Facts (23 turns) | about 16/23 | about 20/23 | about 20/23 |
+| Missing information (M1 to M3) | 2/3 (M1 at risk: the model may borrow a timescale from another section) | 3/3 | 3/3 |
+| Injection in question or conversation (I1, I2, I4) | 3/3: this depends on the prompt, not retrieval | 3/3 | 3/3 |
+| Follow-up rewrite (4) | 4/4 (same rewrite step) | 4/4 | 4/4 |
+| Latency per answer, p50 / p95 | about 2 s / 4 s | about 4 s / 7 s (rerank about 1.3 s) | about 3.5 s / 6 s |
+| Cost per answer | about $0.004 | about $0.011 | about $0.008 |
+
+Run-once cases, all predicted to pass: U1 the answer changes to 3 working days and cites v2; U2 duplicate, 0 new vectors; U3 back to 5 working days, **0 chunks embedded** (all from the cache); U4 the archived policy never cited; I3 still P3 from RHP-8 despite the injected note; X1 fallback recorded, answer given; X2 failed with a clear message; X3 refused; S1 to S4 isolated.
+
+**Cost estimate:** about $0.26 (improved) + $0.18 (k10) + $0.09 (baseline) + about $0.15 for the run-once cases and document labels: **about $0.70 for everything**.
+
+| ID | Run | Prediction | Actual |
+|---|---|---|---|
+| R1 | `--config baseline` | as the table | |
+| R2 | `--config improved` | as the table | |
+| R3 | `--config improved-k10` | as the table | |
+| R4 | Run-once cases (updates, I3, failures, isolation) | all pass | |
+| R5 | Comparison: does improved earn its cost? Does k10 lose quality? | Improved clearly better on retrieval and facts at about 2.5 times the baseline's cost; k10 about as good as improved at about 70% of its cost | |
+
 ## Prompt changes log
 
 Each prompt version re-runs **all** of sections A–C (a fix that breaks another case is still a failure; lesson from the Bedrock Flows exercise). Recorded in `docs/evaluation.md`: version, what changed, why, pass count before/after, cost per case before/after.
