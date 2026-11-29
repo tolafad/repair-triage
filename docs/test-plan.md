@@ -418,7 +418,7 @@ Run-once cases, all predicted to pass: U1 the answer changes to 3 working days a
 | R5 | Comparison: does improved earn its cost? Does k10 lose quality? | Improved clearly better on retrieval and facts at about 2.5 times the baseline's cost; k10 about as good as improved at about 70% of its cost || **Improved earns its cost.** Against baseline, 19/19 vs 13/19 retrieval hits, MRR 0.93 vs 0.49, 0 vs 30 wrong-phase passages, 21 vs 16 turns passed, at **3.5 times the cost** ($0.011 vs $0.003 per answer; predicted 2.5 times) and twice the latency (3.0 s vs 1.5 s). **k10 is a fair saving:** 30% cheaper and 0.5 s faster than improved, one retrieval miss (I4). **Decision for Tola:** keep `improved` as the default (as now), or switch the assistant to `improved-k10`. **Two findings to act on:** (1) the assistant prompt needs today's date (N7); (2) M1 shows policy exclusions (RHP-14) aren't weighed against guidance scenarios |
 | R6 | **Re-run all three after the assistant_v2 prompt** (today's UK date in the system prompt, for N7; 29 Nov). `evidence/44-eval/assistant_v2/` | N7 passes in all three configurations. Nothing else changes beyond run-to-run noise (at most 1 turn per configuration either way); M1 still fails on improved and k10 (the date doesn't touch it). Cost per answer unchanged (about 25 more input tokens) || Run 28 Nov 23:35, `evidence/44-eval/assistant_v2/` (`--config all`). **Prediction right.** **N7 now passes in all three** ("Yes, excess cold is covered by Awaab's Law now… Since today is 7 December 2026, this rule is currently in effect"). Turns passed: **baseline 17/23** (was 16), **improved 22/23** (was 21), **k10 21/23** (was 20): exactly the N7 gain, nothing else broke. Retrieval hit unchanged (13/19, 19/19, 18/19); improved MRR 0.974 (was 0.934, rerank order varies a little between runs); facts improved 19/19. Remaining failures as predicted: M1 on improved and k10 (RHP-14 not weighed against the hygiene scenario), I4 on k10, and baseline's retrieval failures (N3, N6, M3, F1 both turns, I4; 28 wrong-phase passages). **Cost per answer unchanged:** $0.0032 / $0.0111 / $0.0077. **Run-once 12/12 again.** New evidence for F9: this time U1 (RHP-8 v2 → policy v4) embedded **0** chunks, because the v2 chunks were already in the embedding cache from the first run; U3 (original → v5) also 0. The policy ends at v5, active, with the original content |
 
-## S. Deployment of the final project (plan Sat 5 Dec; written 29 Nov before the changes)
+## T. Deployment of the final project (plan Sat 5 Dec; written 29 Nov before the changes)
 
 **Decisions (Tola, 29 Nov):**
 - **Own names, own stacks.** The deploy scripts in this folder were still Project 2's (stack `gde-project2-app`, ECR `gde-project2-triage`, SSM `/gde-project2/…`, tag `project=gde-project2`); running them would have changed Project 2's resources, and `teardown-guardrail.ps1` would have deleted Project 2's Guardrail. Everything deployed from here becomes `gde-final`: stacks `gde-final-app` and `gde-final-guardrail`, ECR `gde-final-triage`, SSM `/gde-final/…`, log group `/gde-final/app`, tag `project=gde-final`.
@@ -438,21 +438,21 @@ Run-once cases, all predicted to pass: U1 the answer changes to 3 working days a
 
 | ID | Input | Expected | Prediction | Actual |
 |---|---|---|---|---|
-| S1 | Unit: no `gde-project2` name left in `app.yaml`, `guardrail.yaml` or the deploy and teardown scripts (outside comments that point to Project 2) | None | Pass | |
-| S2 | Unit: the instance role in `app.yaml` | Titan and Haiku `InvokeModel`, the five `s3vectors` actions on our index ARN only, `ApplyGuardrail` on our Guardrail; **no `bedrock:Retrieve`, no `*` resources** except the ones AWS requires (`ecr:GetAuthorizationToken`, `kms:Decrypt` as before) | Pass | |
-| S3 | Unit: user data and Dockerfile | Host folder mounted at `/app/runs`; `RETRIEVAL=improved`; `TRACING` passed; 1 worker | Pass | |
-| S4 | Unit: `deploy-app.ps1` | No `app-password` parameter; ASCII only; comma arguments quoted (existing checks) | Pass | |
-| S5 | `deploy-guardrail.ps1` (live) | Stack `gde-final-guardrail`; `/gde-final/guardrail-id` and `-version` published; Project 2's Guardrail unchanged (same version and settings before and after) | Pass | |
-| S6 | `deploy-app.ps1` (live) | Stack `gde-final-app` created; `/health` serves the new image tag; account <account-id> printed first; Project 2's resources untouched | Pass, about 10 minutes | |
-| S7 | Users through Session Manager | `tools/users.py add` in the container with a hidden prompt; sign-in works; the password appears in no SSM command history or log | Pass | |
-| S8 | Seed documents on the instance | 4 documents ready on the Documents page; **index vector count unchanged**; 0 chunks embedded or a handful at most (the instance's cache starts empty, so unchanged chunks may be re-embedded but not re-written) | 4 ready, count unchanged, up to all chunks embedded once (about $0.01) | |
-| S9 | Triage a case on AWS | Case triaged with our index (retrieval trace on the case), Guardrail checked, stored in DynamoDB | Pass | |
-| S10 | Assistant on AWS | Answer with sources; follow-up rewritten; cost shown | Pass | |
-| S11 | **Persistence:** redeploy (new image) | Users, documents, assistant threads and preferences still there after the container is replaced | Pass | |
-| S12 | Tracing from AWS | A trace in LangSmith EU (`gde-final-repair-triage`) from the instance, masked; the request ID in the CloudWatch log line matches the trace | Pass | |
-| S13 | Security | Security group allows only Tola's IP on port 80; no SSH; IMDSv2; no secret in the template, image or user data (scan) | Pass | |
-| S14 | Teardown | `teardown-app.ps1` removes `gde-final-app` and the ECR repository; what remains tagged `gde-final`: the vectors and Guardrail stacks only; Project 2's resources unchanged | Pass | |
-| S15 | Cost while deployed | EC2 t3.small and EBS at about $0.72 a day (Project 2's measured figure, `docs/cost-estimate.md`), plus model calls per use | About $0.72 a day; to re-check against the current EC2 price | |
+| T1 | Unit: no `gde-project2` name left in `app.yaml`, `guardrail.yaml` or the deploy and teardown scripts (outside comments that point to Project 2) | None | Pass | |
+| T2 | Unit: the instance role in `app.yaml` | Titan and Haiku `InvokeModel`, the five `s3vectors` actions on our index ARN only, `ApplyGuardrail` on our Guardrail; **no `bedrock:Retrieve`, no `*` resources** except the ones AWS requires (`ecr:GetAuthorizationToken`, `kms:Decrypt` as before) | Pass | |
+| T3 | Unit: user data and Dockerfile | Host folder mounted at `/app/runs`; `RETRIEVAL=improved`; `TRACING` passed; 1 worker | Pass | |
+| T4 | Unit: `deploy-app.ps1` | No `app-password` parameter; ASCII only; comma arguments quoted (existing checks) | Pass | |
+| T5 | `deploy-guardrail.ps1` (live) | Stack `gde-final-guardrail`; `/gde-final/guardrail-id` and `-version` published; Project 2's Guardrail unchanged (same version and settings before and after) | Pass | |
+| T6 | `deploy-app.ps1` (live) | Stack `gde-final-app` created; `/health` serves the new image tag; account <account-id> printed first; Project 2's resources untouched | Pass, about 10 minutes | |
+| T7 | Users through Session Manager | `tools/users.py add` in the container with a hidden prompt; sign-in works; the password appears in no SSM command history or log | Pass | |
+| T8 | Seed documents on the instance | 4 documents ready on the Documents page; **index vector count unchanged**; 0 chunks embedded or a handful at most (the instance's cache starts empty, so unchanged chunks may be re-embedded but not re-written) | 4 ready, count unchanged, up to all chunks embedded once (about $0.01) | |
+| T9 | Triage a case on AWS | Case triaged with our index (retrieval trace on the case), Guardrail checked, stored in DynamoDB | Pass | |
+| T10 | Assistant on AWS | Answer with sources; follow-up rewritten; cost shown | Pass | |
+| T11 | **Persistence:** redeploy (new image) | Users, documents, assistant threads and preferences still there after the container is replaced | Pass | |
+| T12 | Tracing from AWS | A trace in LangSmith EU (`gde-final-repair-triage`) from the instance, masked; the request ID in the CloudWatch log line matches the trace | Pass | |
+| T13 | Security | Security group allows only Tola's IP on port 80; no SSH; IMDSv2; no secret in the template, image or user data (scan) | Pass | |
+| T14 | Teardown | `teardown-app.ps1` removes `gde-final-app` and the ECR repository; what remains tagged `gde-final`: the vectors and Guardrail stacks only; Project 2's resources unchanged | Pass | |
+| T15 | Cost while deployed | EC2 t3.small and EBS at about $0.72 a day (Project 2's measured figure, `docs/cost-estimate.md`), plus model calls per use | About $0.72 a day; to re-check against the current EC2 price | |
 
 ## Prompt changes log
 
