@@ -1,7 +1,9 @@
-# Only app/, data/bank-holidays.json, tests/seed/ and requirements.txt go into the image.
+# Only app/, data/bank-holidays.json, tests/seed/, two tools and requirements.txt go into the image.
 **
 !requirements.txt
 !app/
 !data/bank-holidays.json
 !tests/seed/properties.json
+!tools/users.py
+!tools/docs.py
 **/__pycache__

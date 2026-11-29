@@ -31,8 +31,8 @@ RETRIEVAL = os.environ.get("RETRIEVAL", "improved")
 # Bedrock Guardrail (infra/guardrail.yaml). Env vars win; otherwise the SSM parameters.
 GUARDRAIL_ID = os.environ.get("GUARDRAIL_ID", "")
 GUARDRAIL_VERSION = os.environ.get("GUARDRAIL_VERSION", "")
-GUARDRAIL_ID_PARAMETER = os.environ.get("GUARDRAIL_ID_PARAMETER", "/gde-project2/guardrail-id")
-GUARDRAIL_VERSION_PARAMETER = os.environ.get("GUARDRAIL_VERSION_PARAMETER", "/gde-project2/guardrail-version")
+GUARDRAIL_ID_PARAMETER = os.environ.get("GUARDRAIL_ID_PARAMETER", "/gde-final/guardrail-id")
+GUARDRAIL_VERSION_PARAMETER = os.environ.get("GUARDRAIL_VERSION_PARAMETER", "/gde-final/guardrail-version")
 # USD per 1,000 text units (1 unit = up to 1,000 characters). AWS Bedrock pricing, Guardrails.
 PRICE_GUARD_CONTENT_PER_1K_UNITS = float(os.environ.get("PRICE_GUARD_CONTENT_PER_1K_UNITS", "0.15"))
 PRICE_GUARD_GROUNDING_PER_1K_UNITS = float(os.environ.get("PRICE_GUARD_GROUNDING_PER_1K_UNITS", "0.10"))
@@ -59,4 +59,4 @@ ASSISTANT_DB = os.environ.get("ASSISTANT_DB", "runs/assistant.sqlite")
 TRACING = os.environ.get("TRACING", "off")
 LANGSMITH_PROJECT = os.environ.get("LANGSMITH_PROJECT", "gde-final-repair-triage")
 # The Flask session key on AWS (SSM SecureString), shared by all gunicorn workers.
-SECRET_KEY_PARAMETER = os.environ.get("SECRET_KEY_PARAMETER", "/gde-project2/flask-secret-key")
+SECRET_KEY_PARAMETER = os.environ.get("SECRET_KEY_PARAMETER", "/gde-final/flask-secret-key")

@@ -8,13 +8,13 @@
 
 .NOTES
   Changing a setting publishes a new guardrail version (the version's description includes
-  the settings), and SSM /gde-project2/guardrail-version is updated to point at it.
+  the settings), and SSM /gde-final/guardrail-version is updated to point at it.
   Remove with .\infra\teardown-guardrail.ps1 -AwsProfile <profile>.
 #>
 param(
     [Parameter(Mandatory = $true)] [string] $AwsProfile,
     [string] $Region = "eu-west-2",
-    [string] $StackName = "gde-project2-guardrail",
+    [string] $StackName = "gde-final-guardrail",
     [ValidateSet("LOW", "MEDIUM", "HIGH")] [string] $PromptAttackStrength = "LOW",
     [string] $GroundingThreshold = "0.75",
     [string] $RelevanceThreshold = "0"
@@ -34,7 +34,7 @@ Write-Host "Account : $($identity.Account)  ($AwsProfile, $Region)"
 if ((Read-Host "Deploy the Guardrail to this account? (y/n)") -ne "y") { Write-Host "Cancelled."; exit 0 }
 
 Invoke-Aws cloudformation deploy --stack-name $StackName --template-file (Join-Path $PSScriptRoot "guardrail.yaml") `
-    --no-fail-on-empty-changeset --tags project=gde-project2 --region $Region --profile $AwsProfile `
+    --no-fail-on-empty-changeset --tags project=gde-final --region $Region --profile $AwsProfile `
     --parameter-overrides "PromptAttackStrength=$PromptAttackStrength" "GroundingThreshold=$GroundingThreshold" `
     "RelevanceThreshold=$RelevanceThreshold" | Out-Host
 

@@ -1,13 +1,14 @@
 <#
 .SYNOPSIS
-  Removes the Guardrail stack (guardrail, its versions and the SSM parameters).
+  Removes this project's Guardrail stack (gde-final-guardrail: guardrail, versions, SSM parameters).
+  Project 2's Guardrail (gde-project2-guardrail) is not touched from this folder.
 .EXAMPLE
   .\infra\teardown-guardrail.ps1 -AwsProfile personal
 #>
 param(
     [Parameter(Mandatory = $true)] [string] $AwsProfile,
     [string] $Region = "eu-west-2",
-    [string] $StackName = "gde-project2-guardrail"
+    [string] $StackName = "gde-final-guardrail"
 )
 
 $ErrorActionPreference = "Stop"

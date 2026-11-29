@@ -1,6 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  GDE Project 2 - Bedrock Guardrail for the Repair Triage Assistant (decision D17).
+  GDE final project - Bedrock Guardrail for the Repair Triage Assistant: this project's own copy
+  of Project 2's Guardrail (decision D17, same settings), so nothing here changes Project 2's.
   1. Prompt-attack filter, applied to the tenant's report text (ApplyGuardrail, source INPUT).
   2. Contextual grounding check, applied to the agent's summary against the passages and
      facts it was given (ApplyGuardrail, source OUTPUT).
@@ -10,7 +11,7 @@ Description: >-
 Parameters:
   ProjectTag:
     Type: String
-    Default: gde-project2
+    Default: gde-final
   PromptAttackStrength:
     Type: String
     Default: LOW

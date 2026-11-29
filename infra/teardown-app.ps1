@@ -6,17 +6,18 @@
   .\infra\teardown-app.ps1 -AwsProfile personal
 
 .NOTES
-  Deletes: uploaded photos, the app stack (EC2, DynamoDB table with every case, bucket, role,
-  security group, log group), the ECR repository and images, and the app's SSM parameters.
-  Keeps: the Guardrail stack and Project 2's Knowledge Base stack (the KB belongs to Project 2:
-  remove it with infra\teardown-kb.ps1 in the Project 2 folder; the Guardrail with
-  teardown-guardrail.ps1). Cases are deleted for good: export anything needed first.
+  Deletes: uploaded photos, the app stack (EC2 with its disk, so users, documents registry and
+  assistant memory too; DynamoDB table with every case; bucket, role, security group, log
+  group), the ECR repository and images, and the app's SSM parameters.
+  Keeps: the vectors stack and this project's Guardrail (teardown-vectors.ps1,
+  teardown-guardrail.ps1). Never touches Project 2's resources (gde-project2-*), which are
+  removed from the Project 2 folder. Cases are deleted for good: export anything needed first.
 #>
 param(
     [Parameter(Mandatory = $true)] [string] $AwsProfile,
     [string] $Region = "eu-west-2",
-    [string] $StackName = "gde-project2-app",
-    [string] $Repository = "gde-project2-triage"
+    [string] $StackName = "gde-final-app",
+    [string] $Repository = "gde-final-triage"
 )
 
 $ErrorActionPreference = "Stop"
@@ -58,12 +59,12 @@ else { Write-Host "Stack $StackName not found (already deleted)." }
 
 # 2. Image repository and the parameters deploy-app.ps1 created.
 if (Test-Native { aws ecr delete-repository --repository-name $Repository --force --region $Region --profile $AwsProfile }) { Write-Host "ECR repository $Repository deleted." }
-foreach ($p in @("/gde-project2/app-image", "/gde-project2/app-password", "/gde-project2/flask-secret-key")) {
+foreach ($p in @("/gde-final/app-image", "/gde-final/flask-secret-key")) {
     if (Test-Native { aws ssm delete-parameter --name $p --region $Region --profile $AwsProfile }) { Write-Host "Deleted SSM parameter $p" }
 }
 
 # 3. Proof for the write-up: everything still tagged with the project.
-Write-Host "`nResources still tagged project=gde-project2 in $Region (expected: KB and Guardrail stacks only):"
-Invoke-Aws resourcegroupstaggingapi get-resources --tag-filters "Key=project,Values=gde-project2" `
+Write-Host "`nResources still tagged project=gde-final in $Region (expected: the vectors and Guardrail stacks only):"
+Invoke-Aws resourcegroupstaggingapi get-resources --tag-filters "Key=project,Values=gde-final" `
     --query "ResourceTagMappingList[].ResourceARN" --output text --region $Region --profile $AwsProfile |
     ForEach-Object { $_ -split "\s+" } | Where-Object { $_ } | ForEach-Object { Write-Host "  $_" }
