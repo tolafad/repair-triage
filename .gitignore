@@ -56,3 +56,7 @@ env/
 
 # Course brief (not part of the project)
 AI_Property_Triage_Project_Guideline.docx
+
+# Local only: working notes and the course briefs (not for the public repo)
+CLAUDE.md
+AI_Engineering_Final_Project_Guideline.docx
