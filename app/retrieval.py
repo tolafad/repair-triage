@@ -35,6 +35,7 @@ from app.rules.phases import phase_for
 RETRIEVE_K = 20
 TOP_N = 4
 RERANK_TOOL = "record_relevance_scores"
+RERANK_PROMPT_VERSION = "rerank_v1"   # change it whenever RERANK_SYSTEM changes (R4)
 
 # Friendly names for the documents a reviewer sees, by source file name.
 SOURCE_NAMES = {
@@ -114,7 +115,7 @@ class Reranker:
                                              "score": {"type": "number", "minimum": 0, "maximum": 1}},
             "required": ["index", "score"]}}}, "required": ["scores"]}
         response = self.bedrock.converse(
-            "rerank", self.log,
+            "rerank", self.log, prompt_version=RERANK_PROMPT_VERSION,
             messages=[{"role": "user", "content": [{"text": json.dumps(payload, ensure_ascii=False)}]}],
             system=RERANK_SYSTEM, tool_config=forced_tool(RERANK_TOOL, "Record a relevance score for every chunk.", schema),
             max_tokens=max(512, 40 * len(texts)))

@@ -51,7 +51,7 @@ def run_case(bedrock: Bedrock, text: str, property_ref: str, photos: list[tuple[
         result = _run_case(bedrock, text, property_ref, photos, reported_at, properties, search_factory, guard)
         span.end({"status": result.status, "priority": (result.decision or {}).get("priority"),
                   "review_reasons": result.review_reasons, "calls": len(result.calls),
-                  "cost_usd": result.total_cost_usd})
+                  "cost_usd": result.total_cost_usd, "prompt_versions": result.prompt_versions})
         return result
 
 

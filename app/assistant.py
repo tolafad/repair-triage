@@ -167,6 +167,7 @@ REWRITE_SYSTEM = (
 # assistant_v2 (29 Nov): adds today's date (evaluation case N7: asked on 7 Dec whether excess cold is
 # covered "now", v1 said "not yet, from 30 November 2026": the model was never told the date).
 PROMPT_VERSION = "assistant_v2"
+REWRITE_PROMPT_VERSION, SUMMARY_PROMPT_VERSION = "rewrite_v1", "summary_v1"
 ANSWER_SYSTEM = (
     "You answer questions from repairs officers at Riverside Homes, a social landlord in England, "
     "about the landlord's repairs policy and the GOV.UK Awaab's Law guidance.\n"
@@ -273,6 +274,7 @@ class Assistant:
             tid, turn = self._ask(owner, question, thread_id)
             span.end({"thread_id": tid, "standalone": turn["standalone"], "answer": turn["answer"],
                       "cited": turn["cited"], "not_covered": turn["not_covered"],
+                      "prompt_version": turn["trace"]["prompt_version"],
                       "rewrite_fallback": turn["trace"]["rewrite_fallback"], "context": turn["trace"]["context"],
                       "cost_usd": turn["cost_usd"]})
             return tid, turn
@@ -307,7 +309,7 @@ class Assistant:
                             "turns_included": len(recent), "summary_used": bool(thread["summary"])}
 
         response = self.bedrock.converse(
-            "assistant", log, messages=[{"role": "user", "content": [{"text": packed.user}]}],
+            "assistant", log, prompt_version=PROMPT_VERSION, messages=[{"role": "user", "content": [{"text": packed.user}]}],
             system=packed.system, tool_config=forced_tool(ANSWER_TOOL, "Record the answer.", schema_for(Answer)),
             max_tokens=ANSWER_RESERVE)
         try:
@@ -332,7 +334,7 @@ class Assistant:
         payload = f"<conversation>\n{convo}\n</conversation>\n<latest_message>{question}</latest_message>"
         try:
             response = self.bedrock.converse(
-                "rewrite", log, messages=[{"role": "user", "content": [{"text": payload}]}], system=REWRITE_SYSTEM,
+                "rewrite", log, prompt_version=REWRITE_PROMPT_VERSION, messages=[{"role": "user", "content": [{"text": payload}]}], system=REWRITE_SYSTEM,
                 tool_config=forced_tool(REWRITE_TOOL, "Record the standalone question.", schema_for(Rewrite)),
                 max_tokens=300)
             rewritten = Rewrite.model_validate(tool_input(response, REWRITE_TOOL)).question.strip()
@@ -354,7 +356,7 @@ class Assistant:
         log = CallLog()
         try:
             response = self.bedrock.converse(
-                "summarise", log, messages=[{"role": "user", "content": [{"text": previous + convo}]}],
+                "summarise", log, prompt_version=SUMMARY_PROMPT_VERSION, messages=[{"role": "user", "content": [{"text": previous + convo}]}],
                 system=SUMMARY_SYSTEM, tool_config=forced_tool(SUMMARY_TOOL, "Record the summary.", schema_for(Summary)),
                 max_tokens=600)
             summary = Summary.model_validate(tool_input(response, SUMMARY_TOOL)).summary

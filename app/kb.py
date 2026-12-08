@@ -3,7 +3,7 @@
 PROJECT 2 RETRIEVAL, kept only for comparison (RETRIEVAL=kb). The final project searches
 its own index (app/retrieval.py). The Knowledge Base itself (790LMARFA7, CloudFormation
 stack gde-project2-kb) belongs to Project 2: it is built and removed by that project's
-scripts, not from this folder. See ..\project 2 (repair triage): README.md ("Knowledge Base sources",
+scripts, not from this folder. See ../project 2 (repair triage): README.md ("Knowledge Base sources",
 deployment), docs/PLAN.md D4 and D16 (S3 Vectors; 200-token chunks, top 4), infra/kb.yaml,
 infra/deploy-kb.ps1 and infra/teardown-kb.ps1.
 

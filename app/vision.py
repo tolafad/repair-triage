@@ -46,7 +46,7 @@ def analyse_photo(bedrock: Bedrock, log: CallLog, photo: Photo, report_text: str
     tool = forced_tool(TOOL_NAME, "Record what this photo shows, compared with the tenant's description.",
                        schema_for(PhotoFindings))
     response = bedrock.converse(f"photo:{photo.name}", log, messages,
-                                system=load_prompt(PROMPT_VERSION), tool_config=tool, max_tokens=800)
+                                system=load_prompt(PROMPT_VERSION), prompt_version=PROMPT_VERSION, tool_config=tool, max_tokens=800)
 
     if response.get("stopReason") == "max_tokens":
         raise PhotoAnalysisFailed("Model answer was cut off (max_tokens)")

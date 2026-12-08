@@ -39,7 +39,7 @@ def extract_report(bedrock: Bedrock, log: CallLog, text: str) -> ReportFacts:
     messages = [{"role": "user", "content": [{"text": wrap_report(text)}]}]
     tool = forced_tool(TOOL_NAME, "Record the facts extracted from the tenant's repair report.",
                        schema_for(ReportFacts))
-    response = bedrock.converse("extraction", log, messages, system=load_prompt(PROMPT_VERSION),
+    response = bedrock.converse("extraction", log, messages, system=load_prompt(PROMPT_VERSION), prompt_version=PROMPT_VERSION,
                                 tool_config=tool, max_tokens=1500)
 
     if response.get("stopReason") == "max_tokens":

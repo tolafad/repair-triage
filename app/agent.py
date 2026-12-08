@@ -110,7 +110,7 @@ def write_summary(bedrock: Bedrock, log: CallLog, search: PolicySearch, property
     for turn in range(1, MAX_TURNS + 1):
         last = turn == MAX_TURNS
         choice = {"tool": {"name": "submit_summary"}} if last else {"any": {}}
-        response = bedrock.converse(f"agent:{turn}", log, messages, system=system,
+        response = bedrock.converse(f"agent:{turn}", log, messages, system=system, prompt_version=PROMPT_VERSION,
                                     tool_config={"tools": TOOLS, "toolChoice": choice}, max_tokens=1500)
         content = response["output"]["message"]["content"]
         messages.append({"role": "assistant", "content": content})

@@ -48,6 +48,7 @@ class Labels(BaseModel):
     repair_categories: list[_TriageCategory] = []
 
 
+PROMPT_VERSION = "labels_v1"   # change it whenever SYSTEM changes (R4)
 SYSTEM = """You label documents for the repairs team of Riverside Homes, a social landlord in England.
 Choose labels only from the allowed values. Judge from the title, the headings and the opening text.
 
@@ -101,7 +102,7 @@ def label_document(bedrock: Bedrock, log: CallLog, meta: DocumentMeta, markdown:
     notes: list[str] = []
     try:
         response = bedrock.converse(
-            "label_document", log,
+            "label_document", log, prompt_version=PROMPT_VERSION,
             messages=[{"role": "user", "content": [{"text": _prompt(meta, markdown)}]}],
             system=SYSTEM,
             tool_config=forced_tool(TOOL_NAME, "Record the document's labels.", _schema()),

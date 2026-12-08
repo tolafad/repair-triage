@@ -47,6 +47,7 @@ class ModelCall:
     cost_usd: float = 0.0
     stop_reason: str | None = None
     error: str | None = None
+    prompt_version: str | None = None   # which prompt was sent (R4)
 
 
 @dataclass
@@ -134,15 +135,17 @@ class Bedrock:
 
     def converse(self, purpose: str, log: CallLog, messages: list, system: str | None = None,
                  tool_config: dict | None = None, max_tokens: int = 1024,
-                 temperature: float = 0.0) -> dict:
+                 temperature: float = 0.0, prompt_version: str | None = None) -> dict:
         """One model call, traced as an 'llm' span (inputs and outputs masked by the tracer's client)."""
         from app.tracing import tracer
         with tracer().span(f"bedrock:{purpose}", "llm",
                            inputs={"purpose": purpose, "system": system, "messages": messages},
-                           metadata={"ls_model_name": self.model_id, "ls_provider": "amazon_bedrock"}) as span:
+                           metadata={"ls_model_name": self.model_id, "ls_provider": "amazon_bedrock",
+                                     "prompt_version": prompt_version}) as span:
             response = None
             try:
-                response = self._converse(purpose, log, messages, system, tool_config, max_tokens, temperature)
+                response = self._converse(purpose, log, messages, system, tool_config, max_tokens, temperature,
+                                          prompt_version)
                 return response
             finally:
                 call = log.calls[-1]
@@ -151,8 +154,9 @@ class Bedrock:
                                              "total_tokens": call.input_tokens + call.output_tokens}})
 
     def _converse(self, purpose: str, log: CallLog, messages: list, system: str | None,
-                  tool_config: dict | None, max_tokens: int, temperature: float) -> dict:
-        call = ModelCall(purpose=purpose, model_id=self.model_id)
+                  tool_config: dict | None, max_tokens: int, temperature: float,
+                  prompt_version: str | None) -> dict:
+        call = ModelCall(purpose=purpose, model_id=self.model_id, prompt_version=prompt_version)
         log.calls.append(call)
         kwargs = {"modelId": self.model_id, "messages": messages,
                   "inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature}}

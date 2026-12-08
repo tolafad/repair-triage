@@ -1,8 +1,10 @@
 """Section Q of docs/test-plan.md: tracing, masking and request IDs. No network: a real LangSmith
 client is given a fake HTTP session, so the tests read exactly the bytes that would be sent."""
+import ast
 import dataclasses
 import json
 import logging
+from pathlib import Path
 
 import pytest
 import requests
@@ -217,6 +219,53 @@ def test_q8_search_span_records_the_retrieval_trace(traced):
     done = [b for b in runs(traced) if b.get("name") == "search" and b.get("outputs")]
     assert done[0]["run_type"] == "retriever" and len(done[0]["outputs"]["trace"]["retrieved"]) == 20
     assert len(done[0]["outputs"]["documents"]) == 4
+
+
+def llm_versions(session):
+    """span name -> prompt_version, for every model span sent."""
+    return {b["name"]: b["extra"]["metadata"].get("prompt_version")
+            for b in runs(session) if b.get("name", "").startswith("bedrock:") and b.get("extra")}
+
+
+def test_q14_triage_spans_name_their_prompt_versions(traced):
+    run(LEAK, tool_call("search_policy", {"query": "contained leak"}), SUMMARY, text=TENANT)
+    found = llm_versions(traced)
+    assert found["bedrock:extraction"] == "extraction_v2" and found["bedrock:agent:1"] == "agent_v2"
+    root = next(b for b in runs(traced) if b.get("name") == "triage" and b.get("outputs"))
+    assert root["outputs"]["prompt_versions"] == {"extraction": "extraction_v2", "vision": "vision_v2",
+                                                  "agent": "agent_v2"}
+
+
+def test_q14_assistant_rewrite_and_answer_versions(traced, tmp_path):
+    from tests.unit.test_assistant import answer, make
+    a, _, _ = make(tmp_path, answer(), tool_call("record_standalone_question", {"question": "Damp, child?"}),
+                   answer())
+    tid, _ = a.ask("anna", "How fast for damp?")
+    _, turn = a.ask("anna", "And for a child?", tid)
+    found = llm_versions(traced)
+    assert found["bedrock:rewrite"] == "rewrite_v1" and found["bedrock:assistant"] == "assistant_v2"
+    assert [c["prompt_version"] for c in turn["calls"]] == ["rewrite_v1", "assistant_v2"]
+    done = [b for b in runs(traced) if b.get("name") == "assistant" and b.get("outputs")]
+    assert done[-1]["outputs"]["prompt_version"] == "assistant_v2"
+
+
+def test_q14_rerank_span_version(traced):
+    from tests.unit.test_retrieval import items, make_search, scores
+    search, _, _, _ = make_search(items(), scores([0.5] * 20))
+    search.search("black mould")
+    assert llm_versions(traced)["bedrock:rerank"] == "rerank_v1"
+
+
+def test_q14_no_model_call_without_a_prompt_version():
+    """Covers the calls the tests above don't make (summary, labels, photos) and any added later."""
+    app = Path(__file__).resolve().parents[2] / "app"
+    calls = [(f.name, node) for f in app.rglob("*.py")
+             for node in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
+             if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "converse"
+             and getattr(node.func.value, "attr", getattr(node.func.value, "id", "")) == "bedrock"]
+    assert len(calls) == 8, [name for name, _ in calls]
+    missing = [name for name, c in calls if "prompt_version" not in {k.arg for k in c.keywords}]
+    assert missing == []
 
 
 # --- Q9: request IDs -----------------------------------------------------------------------------------
