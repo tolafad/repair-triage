@@ -77,7 +77,7 @@ Decisions and their reasons: `docs/PLAN-final.md` (F1 to F16) and `docs/PLAN.md`
 app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, assistant.py, tracing.py, users.py
 infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
 kb/             source documents (policy + 3 GOV.UK PDFs)
-tests/unit/     470 unit tests (no AWS, no model calls)
+tests/unit/     471 unit tests (no AWS, no model calls)
 tests/cases.json       34 triage cases run against the real model by tools/triage_local.py
 tests/eval_cases.json  31 assistant evaluation cases run by tools/eval.py
 tests/docs/     test documents for updates and injection
@@ -98,7 +98,7 @@ Needs: PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI 
 
 ```powershell
 uv sync                                   # installs the locked dependencies into .venv
-uv run python -m pytest -q                # 470 passed; no AWS needed
+uv run python -m pytest -q                # 471 passed; no AWS needed
 
 $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools/users.py add <username> --role editor    # once per user; hidden password prompt
@@ -111,7 +111,7 @@ uv run python tools\eval.py --config all        # assistant evaluation, four con
 
 On a new account the index is empty: sign in as an editor and upload the policy DOCX in `kb/` and the three PDFs in `kb/govuk/` on the **Documents** page.
 
-Locally everything is stored under `runs\` (git-ignored): cases in `runs\web`, users in `runs\users.sqlite`, assistant threads and preferences in `runs\assistant.sqlite`, and the document registry and files. The vector bucket and index names and the Guardrail ID are read from SSM Parameter Store, where their stacks publish them. `RETRIEVAL` chooses the triage retrieval: `improved` (default), `improved-k10`, `filtered` (no rerank), `baseline`, or `kb` (Project 2's Knowledge Base, for comparison only).
+Locally everything is stored under `runs\` (git-ignored): cases in `runs\web`, users in `runs\users.sqlite`, assistant threads and preferences in `runs\assistant.sqlite`, and the document registry and files. The vector bucket and index names and the Guardrail ID are read from SSM Parameter Store, where their stacks publish them. `RETRIEVAL` chooses the triage retrieval: `improved` (default), `improved-k10`, `filtered` (no rerank), `baseline`, `improved-policy`, `hybrid`, or `kb` (Project 2's Knowledge Base, for comparison only).
 
 ### Tracing (optional): LangSmith EU
 
@@ -167,7 +167,7 @@ What `infra/app.yaml` creates: one EC2 t3.small running the container (IMDSv2, e
 
 Same index, answer prompt and four passages per answer; only how the four are chosen differs (`docs/evaluation.md`).
 
-| Assistant, 23 turns | baseline | filtered | improved (default) | improved-k10 |
+| Assistant, 23 turns | baseline | filtered | improved (triage default) | improved-k10 |
 |---|---|---|---|---|
 | Turns passed | 17 | 21 | **22** | 21 |
 | Expected source kept (of 19) | 13 | 17 | **19** | 18 |
@@ -176,6 +176,7 @@ Same index, answer prompt and four passages per answer; only how the four are ch
 | Cost per answer | $0.0032 | $0.0032 | $0.0111 | $0.0077 |
 
 - **The phase filter does most of the work on pass rate.** Rerank moves the right passage to the top and nets one more correct answer, for 3.5 times the cost.
+- **Two later configurations** also passed 22: `improved-policy` (one passage kept for the landlord's policy), now the **assistant's default**, and `hybrid` (keyword plus vector), which ranked lower and was slower, so it is not used.
 - **Behaviour cases passed:** document replacement changes the answer, no duplicates on re-upload, injection inside a document, failures and user isolation.
 - **Triage:** all 34 cases passed on 8 Dec (`evidence/59-full-run-extraction-v3/`).
 - **Prompts changed for measured failures:** `assistant_v2` (the model was not told today's date) and `extraction_v3` (a health condition was read as a symptom, giving P1 instead of P2).

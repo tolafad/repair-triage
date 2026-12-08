@@ -339,11 +339,11 @@ def create_default_app() -> Flask:
 
     from app.assistant import Assistant, MemoryStore
     from app.ingest.service import default_document_service
-    from app.retrieval import IMPROVED
+    from app.retrieval import ASSISTANT_CONFIG
     from app.retrieval import default_search_factory as our_index
     # The assistant always searches our index (it has no Knowledge Base mode).
     assistant = Assistant(MemoryStore(config.ASSISTANT_DB), bedrock,
-                          search_factory if config.RETRIEVAL == "improved" else our_index(IMPROVED, bedrock))
+                          our_index(ASSISTANT_CONFIG, bedrock))
     return create_app(store, runner, properties, users,
                       secret_key=os.environ.get("FLASK_SECRET_KEY") or secret_key_parameter(),
                       documents=default_document_service(), worker=ThreadPoolExecutor(max_workers=1),

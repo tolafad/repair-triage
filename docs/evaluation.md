@@ -62,6 +62,22 @@ All four use the same index (S3 Vectors, Titan V2), the same answer prompt and 4
 - **improved-k10** is 30% cheaper and 0.4 s faster, and lost one case (I4: with only 10 retrieved, the policy's "we do not blame a household's lifestyle" section wasn't among them). **Decision (Tola, 29 Nov): keep improved as the default**; at this volume the saving is fractions of a cent per answer.
 - **Rerank does what it is for.** From a trace (test plan Q12): for the Phase 2 damp question the vector top 5 were all about what makes damp *significant*, none giving the timescale; the reranker scored them 0.2 to 0.3 and moved the "10 working days" rule from 12th to 1st.
 
+### Two more configurations (8 Dec, same 23 turns)
+
+Run after the four above, with the same prompt and cases (test plan X and Y). The `improved` column is the earlier run.
+
+| Measure | improved | improved-policy | hybrid |
+|---|---|---|---|
+| Turns passed | 22/23 | 22/23 | 22/23 |
+| Expected source among the 4 kept | 19/19 | 19/19 | 19/19 |
+| Mean reciprocal rank | 0.974 | 0.974 | 0.864 |
+| Latency per answer, p50 / p95 | 2.8 s / 3.6 s | 3.0 s / 3.7 s | 3.7 s / 4.6 s |
+| Cost per answer | $0.0111 | $0.0111 | $0.0109 |
+
+- **`improved-policy`** (if none of the best 4 is from the landlord's policy, its best policy passage takes 4th place) is now the **assistant's default**. It was built for a failure seen on AWS (test plan T10), which none of these cases reproduces: no turn shows the rule changing what was kept, so this run shows only that it does no harm. Triage retrieval is unchanged.
+- **`hybrid`** (keyword search fused with vector search before rerank) gained nothing: the same turns passed, the right source ranked lower and answers took about 0.9 s longer. Not a default. Four documents and questions written in their own words may simply not need keyword matching; this was not tested on a larger set.
+- The run-once cases (updates, failures, isolation) were run with `improved`, not repeated with `improved-policy`.
+
 ### Prompt change made because of the evaluation
 
 | Version | Failure | Change | Effect |

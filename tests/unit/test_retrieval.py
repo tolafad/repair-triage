@@ -239,3 +239,8 @@ def falling(low=()):
 def test_x_policy_place(policy_at, low, config, expected):
     search, *_ = make_search(mixed(policy_at), falling(low), config=config)
     assert [p.uri for p in search.search("how long do we have")] == [f"doc#{i}" for i in expected]
+
+
+def test_the_assistant_keeps_a_place_for_the_policy():
+    from app.retrieval import ASSISTANT_CONFIG
+    assert ASSISTANT_CONFIG is IMPROVED_POLICY

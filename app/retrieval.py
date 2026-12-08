@@ -74,6 +74,7 @@ POLICY_MIN_SCORE = 0.5   # a policy passage the reranker scored lower is not wor
 # "improved" with keyword search added: the two result lists are fused before rerank (F14).
 HYBRID = SearchConfig("hybrid", use_filter=True, rerank=True, retrieve_k=RETRIEVE_K, hybrid=True)
 CONFIGS = {c.name: c for c in (BASELINE, FILTERED, IMPROVED, IMPROVED_K10, IMPROVED_POLICY, HYBRID)}
+ASSISTANT_CONFIG = IMPROVED_POLICY   # the policy assistant's default (test plan X6); triage uses RETRIEVAL
 
 
 def matches(md: dict, flt: dict | None) -> bool:

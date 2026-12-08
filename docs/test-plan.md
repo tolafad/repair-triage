@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 8 Dec | No AWS, no model calls | **470 passed** | Run `uv run python -m pytest -q` |
+| Unit tests | 8 Dec | No AWS, no model calls | **471 passed** | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -511,7 +511,7 @@ Each prompt version re-runs **all** of sections A–C (a fix that breaks another
 | X3 | Best policy passage scored 0.1 | Nothing changes | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
 | X4 | No policy passage retrieved | Nothing changes | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
 | X5 | Configuration `improved` | Nothing changes | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
-| X6 | **Live**: `eval.py --config improved-policy`, the same 23 turns | No fewer than `improved` (22 turns, 19/19 sources) | 22/23 and 19/19: no change in score, because these cases already find their source | |
+| X6 | **Live**: `eval.py --config improved-policy`, the same 23 turns | No fewer than `improved` (22 turns, 19/19 sources) | 22/23 and 19/19: no change in score, because these cases already find their source | Run 8 Dec: **22/23, 19/19**, MRR 0.974, $0.0111 an answer, p50 3.0 s: the same as `improved`, as predicted. Only one turn kept a different passage (N7), and no turn shows a policy passage brought in, so the run shows no harm and no benefit. **Now the assistant's default** (`evidence/44-eval/assistant_v2/improved-policy.json`) |
 | X7 | **Live**: the T10 follow-up question in the assistant | RHP-6 among the sources, and the answer says symptoms make it an emergency | RHP-6 kept; the answer mentions P1 | |
 
 ## Y. Hybrid search (F14; written 8 Dec, before any code ran)
@@ -525,7 +525,7 @@ Each prompt version re-runs **all** of sections A–C (a fix that breaks another
 | Y3 | An exact term vector search missed | Among the 20 sent to rerank | Pass | PASS on 8 Dec: `test_y3_*` (first run) |
 | Y4 | An archived chunk with the term | Never returned | Pass | PASS on 8 Dec: `test_y4_*` (first run) |
 | Y5 | Configuration `improved` | Unchanged | Pass | PASS on 8 Dec: `test_y5_*` (first run) |
-| Y6 | **Live**: `eval.py --config hybrid`, the same 23 turns | Compared with `improved` (22 turns, 19/19, 2.8 s median) | No gain: 22/23 and 19/19, a little slower. A drop of one turn would not surprise me, because keyword matches can push out a better passage | |
+| Y6 | **Live**: `eval.py --config hybrid`, the same 23 turns | Compared with `improved` (22 turns, 19/19, 2.8 s median) | No gain: 22/23 and 19/19, a little slower. A drop of one turn would not surprise me, because keyword matches can push out a better passage | Run 8 Dec: **22/23, 19/19**, but MRR **0.864** (improved 0.974) and p50 **3.7 s** (2.8 s); $0.0109 an answer. **Prediction right.** A tie on turns and sources with lower ranking, so `improved` stays (`hybrid.json`) |
 
 ## Z. Evaluation results as LangSmith experiments (F12; written 8 Dec, before any code ran)
 
