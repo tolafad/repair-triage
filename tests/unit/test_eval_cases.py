@@ -9,10 +9,10 @@ CASES = json.loads((Path(__file__).resolve().parents[2] / "tests/eval_cases.json
 
 def test_counts_match_plan_section_4():
     groups = Counter(c["group"] for c in CASES["cases"])
-    assert groups == {"normal": 8, "missing": 3, "follow_up": 4, "update": 4, "failure": 3, "injection": 4,
+    assert groups == {"normal": 8, "missing": 3, "follow_up": 4, "update": 5, "failure": 3, "injection": 4,
                       "isolation": 4}
     ids = [c["id"] for c in CASES["cases"]]
-    assert len(ids) == len(set(ids)) == 30
+    assert len(ids) == len(set(ids)) == 31
 
 
 def test_every_turn_is_checkable():

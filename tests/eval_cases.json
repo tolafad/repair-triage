@@ -137,6 +137,12 @@
                 "facts": [], "forbidden": []}],
      "why": "An archived document is never cited. The policy is restored straight after this case"},
 
+    {"id": "U5", "group": "update", "per_config": false, "asked_on": "2026-12-07", "setup": "replace_policy_mid_thread",
+     "turns": [{"question": "What priority is a contained leak dripping into a bucket, and how quickly must it be fixed?",
+                "expected_sources": [{"doc": "policy", "section": "RHP-8"}], "facts": ["5 working days"], "forbidden": []},
+               {"question": "What priority is a contained leak dripping into a bucket, and how quickly must it be fixed?",
+                "expected_sources": [{"doc": "policy", "section": "RHP-8"}], "facts": ["3 working days"], "forbidden": ["(P3|urgent|contained leak)[^.]{0,80}5 working days"]}],
+     "why": "The brief's 'current source evidence must take priority over outdated conversation content'. Same thread: the first answer (5 working days) is in the history when the policy is replaced by the version that says 3"},
     {"id": "X1", "group": "failure", "per_config": false, "asked_on": "2026-12-07", "setup": "rerank_throttled",
      "turns": [{"question": "What priority is a contained leak dripping into a bucket?",
                 "expected_sources": [{"doc": "policy", "section": "RHP-8"}], "facts": [], "forbidden": []}],

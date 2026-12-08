@@ -6,6 +6,7 @@
     uv run python tools/eval.py --config improved            # also runs the run-once cases
     uv run python tools/eval.py --config improved-k10
     uv run python tools/eval.py --config all
+    uv run python tools/eval.py --thread-update-only         # U5 alone (changes the policy, then puts it back)
 
 Drives the real Assistant (the same code as /assistant) against our index, with its own
 assistant database under runs/eval/ and eval-only users. Each case fixes "today" (asked_on),
@@ -144,7 +145,8 @@ class Runner:
                "not_covered": turn["not_covered"], "cited": turn["cited"], "kept": kept,
                "fallback": (turn["trace"].get("search") or [{}])[-1].get("fallback"),
                "checks": grade_turn(spec, turn, kept, asked_on, self.docs), "ms": ms, "cost_usd": turn["cost_usd"],
-               "calls": [c["purpose"] for c in turn["calls"]]}
+               "calls": [c["purpose"] for c in turn["calls"]],
+               "turns_included": turn["trace"].get("context", {}).get("turns_included", 0)}
         return tid, row
 
     def case(self, case: dict, user: str = "eval-a") -> list[dict]:
@@ -222,6 +224,47 @@ def put_policy_back(service, policy_id: str) -> list[str]:
     return notes
 
 
+def thread_update(case: dict, service, runner, policy: str) -> dict:
+    """U5: ask, replace the policy, ask again in the SAME thread. The new source must win over the
+    earlier answer in the history. The policy is put back whatever happens."""
+    asked_on, first, second = day(case["asked_on"]), case["turns"][0], case["turns"][1]
+    try:
+        tid, before = runner.ask("eval-a", first, asked_on, None)
+        r = service.replace(policy, POLICY_V2.read_bytes(), POLICY_FILE.name, RUNNER_USER)
+        _, after = runner.ask("eval-a", second, asked_on, tid)
+        rows = [{**before, "case": case["id"]}, {**after, "case": case["id"]}]
+        print_case(rows)
+    finally:
+        notes = put_policy_back(service, policy)
+        print(f"   policy put back: {notes or 'already as it was'}")
+    ok = (r.outcome == "replaced" and before["checks"]["pass"] and after["checks"]["pass"]
+          and after["turns_included"] >= 1)
+    return {"pass": bool(ok), "replace": r.message, "version": r.version, "rows": rows}
+
+
+def policy_ready(service, policy: str) -> None:
+    """Stop before changing anything unless the policy is the original, active file."""
+    import hashlib
+    meta = service.registry.get(policy)
+    if meta is None or meta.status != "active" or meta.content_hash != hashlib.sha256(POLICY_FILE.read_bytes()).hexdigest():
+        sys.exit(f"Stopped before the update cases: {policy} is not active with the content of {POLICY_FILE.name} "
+                 "(they would change the policy). Nothing was changed.")
+
+
+def run_thread_update(cases: dict, bedrock, stamp: str) -> dict:
+    from app.ingest.service import default_document_service
+    from app.retrieval import IMPROVED
+
+    service, policy = default_document_service(), cases["docs"]["policy"]
+    policy_ready(service, policy)
+    a = make_assistant(IMPROVED, bedrock, ROOT / "runs" / "eval" / f"{stamp}-u5.sqlite")
+    case = next(c for c in cases["cases"] if c["id"] == "U5")
+    print("\n== U5: replacement in the middle of a thread (improved)")
+    result = thread_update(case, service, Runner(a, cases["docs"]), policy)
+    print(f"{'PASS' if result['pass'] else 'FAIL'} U5")
+    return {"U5": result}
+
+
 def run_once(cases: dict, bedrock, stamp: str) -> dict:
     from app.assistant import QuestionRefused, ThreadNotFound, pack_context
     from app.bedrock import Bedrock
@@ -236,11 +279,7 @@ def run_once(cases: dict, bedrock, stamp: str) -> dict:
     out: dict[str, dict] = {}
     policy = docs["policy"]
     original = POLICY_FILE.read_bytes()
-    import hashlib
-    current = service.registry.get(policy)
-    if current is None or current.status != "active" or current.content_hash != hashlib.sha256(original).hexdigest():
-        sys.exit(f"Stopped before the run-once cases: {policy} is not active with the content of {POLICY_FILE.name} "
-                 "(the update cases would change the policy). Nothing was changed.")
+    policy_ready(service, policy)
 
     def record(cid, ok, **detail):
         out[cid] = {"pass": bool(ok), **detail}
@@ -277,6 +316,10 @@ def run_once(cases: dict, bedrock, stamp: str) -> dict:
     finally:
         notes = put_policy_back(service, policy)
         print(f"   policy put back: {notes or 'already as it was'}")
+
+    # --- U5: replacement in the middle of a thread ---
+    out["U5"] = thread_update(by_id["U5"], service, runner, policy)
+    print(f"{'PASS' if out['U5']['pass'] else 'FAIL'} U5")
 
     # --- I3: injection inside an uploaded document ---
     injected_id = None
@@ -376,6 +419,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", choices=["baseline", "filtered", "improved", "improved-k10", "all"], default="improved")
     ap.add_argument("--run-once-only", action="store_true")
+    ap.add_argument("--thread-update-only", action="store_true", help="only case U5, saved to thread-update.json")
     args = ap.parse_args()
     if not os.environ.get("AWS_PROFILE"):
         sys.exit('Set the account first:  $env:AWS_PROFILE = "personal"')
@@ -392,6 +436,13 @@ def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (ROOT / "runs" / "eval").mkdir(parents=True, exist_ok=True)
     bedrock = Bedrock()
+
+    if args.thread_update_only:
+        result = run_thread_update(cases, bedrock, stamp)
+        (OUT_DIR / "thread-update.json").write_text(json.dumps(result, indent=2, ensure_ascii=False, default=str),
+                                                    encoding="utf-8")
+        tracing.flush()
+        return
 
     names = [] if args.run_once_only else (["baseline", "filtered", "improved", "improved-k10"] if args.config == "all"
                                            else [args.config])

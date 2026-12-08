@@ -68,7 +68,7 @@
 
 ## 4. Evaluation design (R5)
 
-About 30 new cases in `tests/eval_cases.json`, each with expected sources (document and section) and expected answer facts or behaviour:
+About 30 new cases (31 since 8 Dec, section 9) in `tests/eval_cases.json`, each with expected sources (document and section) and expected answer facts or behaviour:
 
 | Group | Count | Examples |
 |---|---|---|
@@ -150,3 +150,4 @@ The 32 triage cases from Project 2 stay as a regression run.
 | 29 Nov | **Deployment uses its own `gde-final` names and its own Guardrail copy; users, documents, embedding cache and assistant memory stay SQLite on a persistent EBS folder (1 gunicorn worker), not new DynamoDB tables** (plan section 3) | Tola, 29 Nov. The deploy scripts copied from Project 2 still named Project 2's stack, ECR repository and SSM parameters, and `teardown-guardrail.ps1` would have deleted Project 2's Guardrail: everything deployed from here becomes `gde-final`. The volume keeps the deploy to about half a day so the README and demo keep their time; data survives redeploys but not instance replacement. DynamoDB and S3 for these stores is the production design (stated as a limitation). Test plan section T |
 | 8 Dec | **A fourth evaluation configuration, `filtered`** (phase filter, no rerank) next to F12's | The brief asks for rerank on against off; `baseline` also switches off the filter, so it could not show what rerank alone adds. Result: test plan R7, `docs/evaluation.md` |
 | 8 Dec | **F3 wording corrected: tracing masks identifiers, not the tenant's text** | The decision said tenant text is masked. The build has always masked only identifiers (email addresses, property references, postcodes, phone numbers and names that follow a title or a cue such as "my name is"; photos are sent as their size only). The rest of the text is sent: the tenant's report (including any health details), officers' questions, household ages and past repairs, passages and answers (seen on AWS, test plan T12 and Q15). Tola chose to state it accurately rather than mask more, so that traces can still explain a poor result. All data in this project is fictional; a real deployment would need a data protection assessment first |
+| 8 Dec | **A 31st evaluation case, U5** (update group 4 to 5): a document replaced in the middle of a thread | The brief says current evidence must take priority over outdated conversation. U1 to U4 each use a new thread, so nothing tested it (test plan R8) |
