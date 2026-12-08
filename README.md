@@ -18,7 +18,7 @@ The landlord, **Riverside Homes, is fictional** and so are its tenants and homes
 | **R2 Automated ingestion and labelling** | Upload a PDF or DOCX: text extracted, labelled by Haiku from fixed lists, chunked by heading, embedded and indexed. A person's label corrections are never overwritten | `app/ingest/`, Documents page, `docs/labels.md` | Test plan H to L and N |
 | **R3 Context and memory** | Assistant threads owned by one user, follow-ups rewritten as standalone questions, a context budget, summaries of older turns (never treated as evidence), saved preferences, clear memory | `app/assistant.py`, Assistant and Settings pages | Test plan P; user isolation in `docs/evaluation.md` |
 | **R4 Observability** | LangSmith EU traces with spans for each step, search, tool call and model call: tokens, cost, latency, prompt version, request ID. Identifiers are masked before sending | `app/tracing.py` | Test plan Q (one poor result explained from its trace: Q12) |
-| **R5 Evaluation** | 31 cases, four retrieval configurations on the same questions, predictions written before each run | `tools/eval.py`, `tests/eval_cases.json` | `docs/evaluation.md`, test plan R |
+| **R5 Evaluation** | 31 cases, six retrieval configurations on the same questions (results also in LangSmith as experiments, `tools/eval_upload.py`), predictions written before each run | `tools/eval.py`, `tests/eval_cases.json` | `docs/evaluation.md`, test plan R |
 | **R6 Document updates and re-embedding** | Replace, archive, restore or delete a document. Only changed chunks are embedded; the same file uploaded again is refused | `app/ingest/service.py`, `embed.py`, `index.py` | Test plan K, L and R8 |
 
 ## The one design rule
@@ -106,7 +106,7 @@ uv run flask --app "app.web:create_default_app()" run        # http://127.0.0.1:
 
 uv run python tools\triage_local.py --case N2   # one triage case end to end, saved to runs\
 uv run python tools\triage_local.py --all       # all 34 triage cases, about $0.85
-uv run python tools\eval.py --config all        # assistant evaluation, four configurations; changes the policy and puts it back
+uv run python tools\eval.py --config all        # assistant evaluation, the four main configurations; changes the policy and puts it back
 ```
 
 On a new account the index is empty: sign in as an editor and upload the policy DOCX in `kb/` and the three PDFs in `kb/govuk/` on the **Documents** page.

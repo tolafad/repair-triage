@@ -6,7 +6,7 @@ Live record, written as runs happen. **The final project's evaluation comes firs
 
 The final project adds its own retrieval (ingestion, phase filter, Haiku rerank) and a policy assistant. They were evaluated in three ways, each with predictions written before the run in `docs/test-plan.md` (sections O and R):
 
-1. **Assistant evaluation (R5):** `tools/eval.py` on the cases in `tests/eval_cases.json` (30 on 28 Nov; U5 added on 8 Dec), comparing four retrieval configurations on the same questions.
+1. **Assistant evaluation (R5):** `tools/eval.py` on the cases in `tests/eval_cases.json` (30 on 28 Nov; U5 added on 8 Dec), comparing four retrieval configurations on the same questions, and two more added later (below).
 2. **Retrieval smoke test (O12):** 5 known questions, baseline vs improved, `tools/check_retrieval.py`.
 3. **Triage regression (O13):** Project 2's 32 triage cases on the new retrieval.
 
