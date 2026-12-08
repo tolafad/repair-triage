@@ -1,4 +1,4 @@
-%%{init: {'theme':'base','themeVariables':{'clusterBkg':'#fafafa','clusterBorder':'#9e9e9e','primaryColor':'#ffffff','primaryBorderColor':'#616161','lineColor':'#455a64','fontFamily':'Arial'}}}%%
+%%{init: {'theme':'base','flowchart':{'wrappingWidth':500},'themeVariables':{'clusterBkg':'#fafafa','clusterBorder':'#9e9e9e','primaryColor':'#ffffff','primaryBorderColor':'#616161','lineColor':'#455a64','fontFamily':'Arial'}}}%%
 flowchart TB
   user["Repairs officer<br/>(browser)"]
 
@@ -64,7 +64,7 @@ flowchart TB
   ing --> disk
   asst --> disk
   ui --> disk
-  EC2 -. "traces" .-> ls
+  ui -. "traces" .-> ls
   ui -- "photos" --> up
   chk -- "case, decision, full trace" --> ddb
   ui -. "logs" .-> cw
@@ -72,9 +72,9 @@ flowchart TB
   ecr -. "pull image" .-> EC2
   AWS -.- bud
 
-  classDef code fill:#e8f4ea,stroke:#2e7d32,color:#1b3d1f
+  classDef rulestep fill:#e8f4ea,stroke:#2e7d32,color:#1b3d1f
   classDef model fill:#fff4e5,stroke:#b26a00,color:#4a2c00
   classDef store fill:#e8eef9,stroke:#2f5aa8,color:#14284d
-  class val,rules,chk code
+  class val,rules,chk rulestep
   class ext,vis,agent,guard,asst model
   class vec,ddb,up,disk store
