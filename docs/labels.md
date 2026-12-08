@@ -1,9 +1,10 @@
 # Document metadata and label vocabulary (R2, F7, F11)
 
-> **Status:** approved by Tola, 28 Nov. The vocabulary will live in code
+> **Status:** approved by Tola, 28 Nov. The vocabulary lives in code
 > (`app/ingest/labels.py`) and this file describes it; any change is made in both.
 
-Each ingested document gets a JSON metadata sidecar (`meta/<doc_id>.json` in S3), validated
+Each version of an ingested document gets a JSON metadata sidecar (a file beside the raw file and
+its Markdown, locally and on the instance's disk), validated
 with pydantic. Some fields are set by code, some are labelled by Haiku from the fixed lists
 below. A person can correct any label; a corrected field is marked `human` and is never
 overwritten by re-labelling (F7).
@@ -13,7 +14,7 @@ overwritten by re-labelling (F7).
 | Field | Example | Notes |
 |---|---|---|
 | `doc_id` | `rhp-policy` | Slug, chosen on first upload and kept across versions (a replacement keeps the ID) |
-| `title` | `Riverside Homes — Responsive Repairs and Hazards Policy` | First `#` heading, editable |
+| `title` | `Riverside Homes — Responsive Repairs and Hazards Policy` | First `#` heading |
 | `source` | `Riverside Homes — … Policy.docx` | Original file name; a URL for GOV.UK documents |
 | `file_type` | `docx` | From the bytes (H9) |
 | `version` | `2` | Starts at 1; +1 on each replacement with different content |
@@ -69,4 +70,4 @@ document's processing log, never stored.
   until these come out right would be teaching to the test (plan section 7).
 - **Known limitation:** `repair_categories` came back as all 12 values for both GOV.UK
   guidance PDFs, so the field carries little information for government guidance. Kept for
-  now; to be dropped if retrieval never uses it.
+  now; retrieval does not use it (8 Dec), so dropping it is the obvious next step.

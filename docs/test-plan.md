@@ -41,7 +41,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 ## Results at a glance
 
-**Final project** (sections H to V; each section says when it was written):
+**Final project** (sections H to Z; each section says when it was written):
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
@@ -50,6 +50,8 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
 | Full triage run | 8 Dec | 34 cases, `extraction_v3` | **34/34**, $0.85 | `evidence/59` |
+| Two more retrieval settings | 8 Dec | The same 23 turns (sections X and Y) | `improved-policy` 22, `hybrid` 22; `improved-policy` now the assistant's default | `evidence/44-eval/assistant_v2/` |
+| Prompt `assistant_v3` | 8 Dec | 23 turns and one live question (section X) | 22 turns, but the target answer still wrong: **removed** | `evidence/44-eval/assistant_v3/`, `63` |
 
 **Project 2** (as submitted; sections A to G):
 

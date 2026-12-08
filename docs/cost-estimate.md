@@ -50,6 +50,8 @@ Mean over the same 23 turns for each retrieval configuration (`evidence/44-eval/
 
 The default costs 3.5 times `filtered` for one more correct answer in 23. Changing the `RETRIEVAL` setting is the first saving to make if volume made it matter. It has not been measured on the triage cases without rerank.
 
+The two later configurations cost about the same as `improved`: `improved-policy`, the assistant's default, $0.0111 an answer, and `hybrid` $0.0109 (8 Dec).
+
 ## 3. Documents: labelling and embedding
 
 | Action | Measured cost |

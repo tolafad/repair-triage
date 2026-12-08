@@ -14,7 +14,7 @@ The landlord, **Riverside Homes, is fictional** and so are its tenants and homes
 
 | Requirement | What was built | Code | Evidence |
 |---|---|---|---|
-| **R1 Reranking** | Vector search returns 20 passages; Claude Haiku scores each and the best 4 are kept. If the reply is invalid or the model unavailable, vector order is used and the fallback recorded | `app/retrieval.py` | Test plan O and R7; rerank on against off in `docs/evaluation.md` |
+| **R1 Reranking** | Vector search returns 20 passages; Claude Haiku scores each and the best 4 are kept. If the reply is invalid or the model unavailable, vector order is used and the fallback recorded. The assistant also keeps one of the 4 places for the landlord's policy | `app/retrieval.py` | Test plan O and R7; rerank on against off in `docs/evaluation.md` |
 | **R2 Automated ingestion and labelling** | Upload a PDF or DOCX: text extracted, labelled by Haiku from fixed lists, chunked by heading, embedded and indexed. A person's label corrections are never overwritten | `app/ingest/`, Documents page, `docs/labels.md` | Test plan H to L and N |
 | **R3 Context and memory** | Assistant threads owned by one user, follow-ups rewritten as standalone questions, a context budget, summaries of older turns (never treated as evidence), saved preferences, clear memory | `app/assistant.py`, Assistant and Settings pages | Test plan P; user isolation in `docs/evaluation.md` |
 | **R4 Observability** | LangSmith EU traces with spans for each step, search, tool call and model call: tokens, cost, latency, prompt version, request ID. Identifiers are masked before sending | `app/tracing.py` | Test plan Q (one poor result explained from its trace: Q12) |
@@ -74,7 +74,7 @@ Decisions and their reasons: `docs/PLAN-final.md` (F1 to F16) and `docs/PLAN.md`
 ## Repository layout
 
 ```
-app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, assistant.py, tracing.py, users.py
+app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, bm25.py, assistant.py, tracing.py, users.py
 infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
 kb/             source documents (policy + 3 GOV.UK PDFs)
 tests/unit/     471 unit tests (no AWS, no model calls)
@@ -82,7 +82,7 @@ tests/cases.json       34 triage cases run against the real model by tools/triag
 tests/eval_cases.json  31 assistant evaluation cases run by tools/eval.py
 tests/docs/     test documents for updates and injection
 tests/photos/   test photos (AI-generated, see SOURCES.md) and generated bad files
-tools/          triage_local.py, eval.py, docs.py, users.py, sync_docs.py, label_docs.py, make_eval_docs.py, check_*.py smoke tests, draw_workflow.py
+tools/          triage_local.py, eval.py, eval_upload.py, docs.py, users.py, sync_docs.py, label_docs.py, make_eval_docs.py, check_*.py smoke tests, draw_workflow.py
 data/           GOV.UK bank holidays (England and Wales)
 docs/           plans and decisions, test plan, evaluation, labels, cost estimate, architecture, build guides
 evidence/       NOT in the Git repository (see below)

@@ -121,6 +121,7 @@ Possible fix, not made so that the evaluation measures the pipeline as built: ma
 - **One run per prompt version,** at temperature 0. Rerank order varied slightly between the two runs (improved MRR 0.934, then 0.974) with the same pass/fail results.
 - **Patterns, not judgement:** an answer can contain the right phrase and still be poorly worded. Failures were read by hand; passes were spot-checked, not all read.
 - **Summaries can misstate the rule while the priority is right** (seen 8 Dec in V2 and N3, test plan section V): citations are checked for existence, not meaning.
+- **The assistant can leave out the deciding rule** (test plan T10, X7, X10): the follow-up "And if a child under 5 lives there?" does not say that symptoms would make damp an emergency, even with RHP-6 among its sources.
 - **Policy exclusions vs guidance (M1):** the assistant doesn't weigh "this policy does not cover X" against guidance that does.
 - **Tracing masks identifiers only.** The rest of the text is sent: the tenant's report (including any health details), officers' questions, household ages and past repairs, passages and answers. A bare name with no cue is not masked either (test plan Q4).
 
@@ -129,6 +130,9 @@ Possible fix, not made so that the evaluation measures the pipeline as built: ma
 ```powershell
 $env:AWS_PROFILE = "personal"
 uv run python tools/eval.py --config all             # about $0.72 for three configurations on 28 Nov, plus about $0.07 for filtered; versions the policy (always put back)
+uv run python tools/eval.py --config improved-policy # about $0.26
+uv run python tools/eval.py --config hybrid          # about $0.25
+uv run python tools/eval_upload.py evidence/44-eval/assistant_v2   # to LangSmith EU; no model calls
 uv run python tools/check_retrieval.py --out evidence/36-retrieval-smoke.json
 uv run python tools/triage_local.py --all             # 34 triage cases, about $0.85
 ```

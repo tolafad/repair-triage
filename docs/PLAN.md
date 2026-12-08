@@ -1,5 +1,7 @@
 # Project 2: Repair Triage Assistant (plan)
 
+> Kept in the final project as Project 2's record. Some files it names belong to Project 2 and are not in this repository.
+
 > **Status:** planning document, written 5 Nov 2026 before the build started, describing the *intended* approach. The **decisions table (section 4, D1 to D17) was kept current** through the build. The other sections are the original plan; **section 0 lists where the build departed from it.** What was actually built, and how to run it: `README.md`.
 
 ## 0. Plan versus build (12 Nov)
