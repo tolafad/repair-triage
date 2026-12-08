@@ -170,7 +170,7 @@ if ($SeedDocuments) {
     $script = "set -e; D=/var/lib/triage; " +
         "if [ -n `"`$(ls -A `$D/docs 2>/dev/null)`" ]; then echo 'REFUSED: the instance already has documents'; exit 3; fi; " +
         "aws s3 cp s3://$bucket/$key /tmp/seed.tgz --region $Region; docker stop triage; " +
-        "tar -xzf /tmp/seed.tgz -C `$D; chown -R 10001:10001 `$D; rm -f /tmp/seed.tgz; docker start triage; echo SEEDED"
+        "tar -xzf /tmp/seed.tgz -C `$D; chown -R 10001:10001 `$D; chmod -R u+rwX `$D; rm -f /tmp/seed.tgz; docker start triage; echo SEEDED"
     # JSON file, not the CLI shorthand: the shorthand mangles quotes and brackets in a shell script.
     $paramsFile = Join-Path $env:TEMP "triage-seed-$tag.json"
     [IO.File]::WriteAllText($paramsFile, (@{ commands = @($script) } | ConvertTo-Json -Compress))

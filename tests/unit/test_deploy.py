@@ -95,3 +95,9 @@ def test_t4_no_shared_password_and_seed_never_overwrites():
     assert "file://$paramsFile" in deploy
     teardown = (INFRA / "teardown-app.ps1").read_text(encoding="utf-8")
     assert '"Key=project,Values=gde-final"' in teardown and "app-password" not in teardown
+
+
+def test_t16_seeded_folders_are_writable_by_the_app():
+    """Folders packed on Windows arrive read-only (dr-xr-xr-x), so replacing a document failed."""
+    script = (ROOT / "infra" / "deploy-app.ps1").read_text(encoding="utf-8")
+    assert "chown -R 10001:10001 `$D; chmod -R u+rwX `$D;" in script
