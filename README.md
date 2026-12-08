@@ -185,7 +185,7 @@ Same index, answer prompt and four passages per answer; only how the four are ch
 ## Known limitations
 
 - **Summaries can state a rule wrongly while the priority is right** (test plan section V). The checks confirm a citation was retrieved, not that it says what the sentence claims.
-- **The assistant can miss the deciding policy section.** On a follow-up about a child under 5, RHP-5 was not retrieved and an example letter ranked first.
+- **The assistant can leave out the deciding rule.** On the follow-up "And if a child under 5 lives there?" it answers the investigation timescale without saying that symptoms would make it an emergency. Keeping a policy passage among its sources (RHP-6) did not change the answer (test plan X7).
 - **The output date check can remove a true sentence** about past repairs, because the date did not come from the rules. The officer sees it listed as removed.
 - **Masking covers identifiers only.** Report text, including health details, is sent to LangSmith EU.
 - **The grounding score is recorded, not used:** it did not separate good summaries from bad ones.

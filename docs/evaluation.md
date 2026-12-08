@@ -74,7 +74,7 @@ Run after the four above, with the same prompt and cases (test plan X and Y). Th
 | Latency per answer, p50 / p95 | 2.8 s / 3.6 s | 3.0 s / 3.7 s | 3.7 s / 4.6 s |
 | Cost per answer | $0.0111 | $0.0111 | $0.0109 |
 
-- **`improved-policy`** (if none of the best 4 is from the landlord's policy, its best policy passage takes 4th place) is now the **assistant's default**. It was built for a failure seen on AWS (test plan T10), which none of these cases reproduces: no turn shows the rule changing what was kept, so this run shows only that it does no harm. Triage retrieval is unchanged.
+- **`improved-policy`** (if none of the best 4 is from the landlord's policy, its best policy passage takes 4th place) is now the **assistant's default**. It was built for a failure seen on AWS (test plan T10), which none of these cases reproduces: no turn shows the rule changing what was kept, so this run shows only that it does no harm. Triage retrieval is unchanged. **Asked again afterwards (test plan X7), the failing question now kept RHP-6 but the answer still left out the symptoms rule**, so the change fixed what was retrieved and not the answer.
 - **`hybrid`** (keyword search fused with vector search before rerank) gained nothing: the same turns passed, the right source ranked lower and answers took about 0.9 s longer. Not a default. Four documents and questions written in their own words may simply not need keyword matching; this was not tested on a larger set.
 - The run-once cases (updates, failures, isolation) were run with `improved`, not repeated with `improved-policy`.
 
