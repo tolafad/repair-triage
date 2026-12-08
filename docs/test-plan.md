@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 8 Dec | No AWS, no model calls | **471 passed** | Run `uv run python -m pytest -q` |
+| Unit tests | 8 Dec | No AWS, no model calls | **472 passed** | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -535,3 +535,10 @@ Each prompt version re-runs **all** of sections A–C (a fix that breaks another
 | Z2 | A check that does not apply to a turn | No score sent | Pass | PASS on 8 Dec: `test_z2_*` (first run) |
 | Z3 | Two configurations | One dataset, two experiments | Pass | PASS on 8 Dec: `test_z3_*` (first run) |
 | Z4 | **Live**: `eval_upload.py` | One experiment per configuration on one dataset, side by side in LangSmith EU, scores matching the saved summaries; no model call | Pass, though the real client may need a change that the fake one does not show | Run 8 Dec: six experiments on the dataset `gde-final-assistant-eval`, compared side by side (`evidence/61-langsmith-experiments.png`), no change needed to the code. Scores on screen match the saved summaries: `facts` 1.0 for the four rerank settings, 0.95 filtered (18/19), 0.74 baseline (14/19); `forbidden_absent` 0.875 with rerank (7/8) and 1.0 without; `citations_valid` 1.0 for all. The `pass` chart was off screen and not checked |
+
+**`assistant_v3` (written 8 Dec, before any run).** One added instruction: *if a passage says a circumstance mentioned in the question could change the priority or timescale, say so, state the condition it depends on, and cite that passage.* **Kept only if** it passes at least 22 of 23 turns **and** X10's answer gives the symptoms rule. One attempt: the wording will not be tuned until it passes.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| X9 | **Live**: `eval.py --config improved-policy`, 23 turns | At least 22 pass | 22/23, answers a little longer. The risk is M1 or a 'not covered' case gaining conditions nobody asked about | |
+| X10 | **Live**: the X7 follow-up again | Says symptoms would make it P1 and cites RHP-6 | Pass, but less sure than for X9: the model may mention vulnerability without the symptoms condition | |

@@ -243,10 +243,10 @@ def test_q14_assistant_rewrite_and_answer_versions(traced, tmp_path):
     tid, _ = a.ask("anna", "How fast for damp?")
     _, turn = a.ask("anna", "And for a child?", tid)
     found = llm_versions(traced)
-    assert found["bedrock:rewrite"] == "rewrite_v1" and found["bedrock:assistant"] == "assistant_v2"
-    assert [c["prompt_version"] for c in turn["calls"]] == ["rewrite_v1", "assistant_v2"]
+    assert found["bedrock:rewrite"] == "rewrite_v1" and found["bedrock:assistant"] == "assistant_v3"
+    assert [c["prompt_version"] for c in turn["calls"]] == ["rewrite_v1", "assistant_v3"]
     done = [b for b in runs(traced) if b.get("name") == "assistant" and b.get("outputs")]
-    assert done[-1]["outputs"]["prompt_version"] == "assistant_v2"
+    assert done[-1]["outputs"]["prompt_version"] == "assistant_v3"
 
 
 def test_q14_rerank_span_version(traced):
