@@ -22,7 +22,7 @@ A LangGraph workflow (`app/workflow.py`, drawn in `docs/workflow.png`). Green st
 |---|---|---|
 | 1. Validate | File type checked from the bytes (not the name), 5 MB and 3-photo limits, text length, property reference must exist. Bad input never reaches a model, so it costs nothing | `app/validation.py` |
 | 2. Prompt-attack check | Bedrock Guardrail on the tenant's text. **Flags for a person; never blocks**, so a real emergency written with "ignore your instructions" in it is not lost | `app/guard.py` |
-| 3. Extract | Claude Haiku 4.5 turns the report into structured facts (forced tool call, pydantic-validated). "Not a repair" stops here | `app/extraction.py`, `app/prompts/extraction_v2.md` |
+| 3. Extract | Claude Haiku 4.5 turns the report into structured facts (forced tool call, pydantic-validated). "Not a repair" stops here | `app/extraction.py`, `app/prompts/extraction_v3.md` |
 | 4. Photos | Haiku reads each photo: matches the report? quality? hazards seen? | `app/vision.py`, `app/prompts/vision_v2.md` |
 | 5. Rules | Priority P1 to P5 from policy RHP-1 to 15; Awaab's Law Phase 1 or 2 by report date; working days with England and Wales bank holidays | `app/rules/` |
 | 6. Agent | Haiku with three tools: `search_policy` (our index: phase filter + Haiku rerank, `app/retrieval.py`), `get_property_history` (bound to this case, takes no ID), `submit_summary`. At most 3 searches, enforced in code | `app/agent.py`, `app/prompts/agent_v2.md` |

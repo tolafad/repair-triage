@@ -230,9 +230,9 @@ def llm_versions(session):
 def test_q14_triage_spans_name_their_prompt_versions(traced):
     run(LEAK, tool_call("search_policy", {"query": "contained leak"}), SUMMARY, text=TENANT)
     found = llm_versions(traced)
-    assert found["bedrock:extraction"] == "extraction_v2" and found["bedrock:agent:1"] == "agent_v2"
+    assert found["bedrock:extraction"] == "extraction_v3" and found["bedrock:agent:1"] == "agent_v2"
     root = next(b for b in runs(traced) if b.get("name") == "triage" and b.get("outputs"))
-    assert root["outputs"]["prompt_versions"] == {"extraction": "extraction_v2", "vision": "vision_v2",
+    assert root["outputs"]["prompt_versions"] == {"extraction": "extraction_v3", "vision": "vision_v2",
                                                   "agent": "agent_v2"}
 
 

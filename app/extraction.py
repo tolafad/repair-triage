@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from app.bedrock import Bedrock, CallLog, forced_tool, schema_for, tool_input
 from app.rules.models import ReportFacts
 
-PROMPT_VERSION = "extraction_v2"
+PROMPT_VERSION = "extraction_v3"
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 TOOL_NAME = "record_report"
 

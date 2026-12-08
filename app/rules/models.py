@@ -77,10 +77,10 @@ class ReportFacts(BaseModel):
         description="Every separate problem in the report, one entry each. Two problems in one message means two issues. Empty if not a repair report.")
     vulnerabilities_stated: list[str] = Field(
         default_factory=list,
-        description="Vulnerabilities of anyone in the household that the text states, using these words where they fit: under_5, over_75, pregnancy, respiratory, heart, immune, disability_mobility, mental_health. Only what is stated; do not infer.")
+        description="Vulnerabilities of anyone in the household that the text states, using these words where they fit: under_5, over_75, pregnancy, respiratory, heart, immune, disability_mobility, mental_health. Only what is stated; do not infer. under_5 and over_75 need a stated age (or baby, newborn, toddler): 'my son' alone gives no age.")
     symptoms_stated: list[str] = Field(
         default_factory=list,
-        description="Health symptoms the text links to the problem, in the tenant's words, e.g. 'asthma worse, inhaler every night'. Empty if none are mentioned.")
+        description="Health symptoms or effects happening now that the tenant mentions, in their words, e.g. 'coughing at night', 'asthma worse, inhaler every night'. A diagnosis or condition on its own ('has asthma', 'has COPD') is NOT a symptom: record it only in vulnerabilities_stated. Empty if none are mentioned.")
     vulnerable_person_sleeps_in_affected_room: Optional[bool] = Field(
         None, description="True if the text says a child or vulnerable person sleeps in the affected room. Null if not stated.")
     missing_information: list[str] = Field(
