@@ -15,6 +15,7 @@ Every search leaves a trace record (R4, R5).
 
 Configurations (F12): "baseline" = vector top TOP_N, no filter, no rerank;
 "filtered" = the filter, vector top TOP_N, no rerank (R1: rerank off, to compare with "improved");
+"improved-policy" = "improved" with one place kept for the landlord's policy;
 "improved" = filter + retrieve RETRIEVE_K + rerank to TOP_N; "improved-k10" = the same
 retrieving 10 (half the rerank cost).
 """
@@ -52,6 +53,7 @@ class SearchConfig:
     rerank: bool
     retrieve_k: int
     top_n: int = TOP_N
+    reserve_policy: bool = False   # keep one place for the landlord's own policy
 
 
 BASELINE = SearchConfig("baseline", use_filter=False, rerank=False, retrieve_k=TOP_N)
@@ -61,7 +63,12 @@ FILTERED = SearchConfig("filtered", use_filter=True, rerank=False, retrieve_k=TO
 # Half the rerank input (about half the rerank cost): measured against "improved" in the
 # evaluation to see whether retrieving 20 earns its cost (decided 29 Nov, plan section 9).
 IMPROVED_K10 = SearchConfig("improved-k10", use_filter=True, rerank=True, retrieve_k=10)
-CONFIGS = {c.name: c for c in (BASELINE, FILTERED, IMPROVED, IMPROVED_K10)}
+# "improved", but if none of the best 4 is from the landlord's policy, its best policy passage
+# takes the 4th place (test plan X: GOV.UK passages crowded out RHP-6 in T10).
+IMPROVED_POLICY = SearchConfig("improved-policy", use_filter=True, rerank=True, retrieve_k=RETRIEVE_K,
+                               reserve_policy=True)
+POLICY_MIN_SCORE = 0.5   # a policy passage the reranker scored lower is not worth a place
+CONFIGS = {c.name: c for c in (BASELINE, FILTERED, IMPROVED, IMPROVED_K10, IMPROVED_POLICY)}
 
 
 class ChunkScore(BaseModel):
@@ -180,8 +187,18 @@ class DocumentSearch:
                 raise   # access or authorisation problem: not something to hide
             record["ms"]["rerank"] = int((time.perf_counter() - t2) * 1000)
 
+        keep = order[:cfg.top_n]
+        if cfg.reserve_policy and record["rerank"]:   # needs scores: not applied after a fallback
+            def is_policy(i):
+                return hits[i]["metadata"].get("category") == "landlord_policy"
+            if not any(is_policy(i) for i in keep):
+                best = next((i for i in order[cfg.top_n:] if is_policy(i) and scores[i] >= POLICY_MIN_SCORE), None)
+                if best is not None:
+                    keep = keep[:cfg.top_n - 1] + [best]
+                    record["reserved"] = hits[best]["key"]
+
         found = []
-        for i in order[:cfg.top_n]:
+        for i in keep:
             found.append(self._passage(hits[i], record["retrieved"][i]["score"]))
         headings = {h["key"]: h["metadata"].get("heading_path", "") for h in hits}
         record["kept"] = [{"id": p.id, "key": p.uri, "heading": headings.get(p.uri, "")} for p in found]

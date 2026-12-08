@@ -7,7 +7,7 @@ from botocore.exceptions import ClientError
 from app.bedrock import Bedrock, BedrockRequestRejected, CallLog
 from app.ingest.embed import TitanEmbedder
 from app.ingest.index import VectorIndex
-from app.retrieval import (BASELINE, CONFIGS, FILTERED, IMPROVED, IMPROVED_K10, RERANK_TOOL, DocumentSearch, Reranker, phase_filter,
+from app.retrieval import (BASELINE, CONFIGS, FILTERED, IMPROVED, IMPROVED_K10, IMPROVED_POLICY, RERANK_TOOL, DocumentSearch, Reranker, phase_filter,
                            source_name)
 from tests.unit.fakes import FakeTitan, ScriptedClient, tool_call
 
@@ -213,4 +213,29 @@ def test_improved_k10_retrieves_10_and_reranks_them():
     assert len(search.search("q")) == 4
     assert q.requests[0]["topK"] == 10 and "filter" in q.requests[0]
     assert len(search.trace[0]["rerank"]) == 10
-    assert set(CONFIGS) == {"baseline", "filtered", "improved", "improved-k10"}
+    assert set(CONFIGS) == {"baseline", "filtered", "improved", "improved-k10", "improved-policy"}
+
+
+# --- X1 to X5: one place kept for the landlord's policy ------------------------------------
+
+
+def mixed(policy_at):
+    """20 passages; those at the given positions are the landlord's policy, the rest guidance."""
+    return [(f"doc#{i}", {**meta(i), "category": "landlord_policy" if i in policy_at else "legislation_guidance"})
+            for i in range(20)]
+
+
+def falling(low=()):
+    return scores([0.1 if i in low else round(0.95 - 0.02 * i, 2) for i in range(20)])
+
+
+@pytest.mark.parametrize("policy_at, low, config, expected", [
+    ((5, 12), (), IMPROVED_POLICY, [0, 1, 2, 5]),     # X1: best policy passage takes 4th place
+    ((1, 5), (), IMPROVED_POLICY, [0, 1, 2, 3]),      # X2: policy already kept
+    ((5,), (5,), IMPROVED_POLICY, [0, 1, 2, 3]),      # X3: scored too low
+    ((), (), IMPROVED_POLICY, [0, 1, 2, 3]),          # X4: no policy passage retrieved
+    ((5,), (), IMPROVED, [0, 1, 2, 3]),               # X5: "improved" is unchanged
+])
+def test_x_policy_place(policy_at, low, config, expected):
+    search, *_ = make_search(mixed(policy_at), falling(low), config=config)
+    assert [p.uri for p in search.search("how long do we have")] == [f"doc#{i}" for i in expected]

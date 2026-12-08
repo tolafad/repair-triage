@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 8 Dec | No AWS, no model calls | **457 passed** | Run `uv run python -m pytest -q` |
+| Unit tests | 8 Dec | No AWS, no model calls | **462 passed** | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -499,3 +499,17 @@ Each prompt version re-runs **all** of sections A–C (a fix that breaks another
 | W1 | No filter, and `?category=landlord_policy` | The policy is listed | Pass | PASS on 8 Dec: `test_w_category_filter` (first run) |
 | W2 | `?category=procedure` | The policy is not listed | Pass | PASS on 8 Dec: `test_w_category_filter` (first run) |
 | W3 | An unknown category in the address | Ignored: every document listed | Pass | PASS on 8 Dec: `test_w_category_filter` (first run) |
+
+## X. One place kept for the landlord's policy (written 8 Dec, before any code ran)
+
+**Why:** in T10 the four passages were all GOV.UK guidance and RHP-6, which makes damp and mould P1 where a vulnerable person has symptoms, was 6th after rerank (0.7). **Change:** a new configuration `improved-policy`: if none of the best 4 is from the landlord's policy, its best policy passage (rerank score 0.5 or more) takes the 4th place. **Assistant only**; triage retrieval is not changed. It becomes the assistant's default only if it passes at least as many turns as `improved` and keeps as many expected sources.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| X1 | Policy passages ranked 6th and 13th | The 6th takes 4th place | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
+| X2 | A policy passage already in the best 4 | Nothing changes | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
+| X3 | Best policy passage scored 0.1 | Nothing changes | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
+| X4 | No policy passage retrieved | Nothing changes | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
+| X5 | Configuration `improved` | Nothing changes | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
+| X6 | **Live**: `eval.py --config improved-policy`, the same 23 turns | No fewer than `improved` (22 turns, 19/19 sources) | 22/23 and 19/19: no change in score, because these cases already find their source | |
+| X7 | **Live**: the T10 follow-up question in the assistant | RHP-6 among the sources, and the answer says symptoms make it an emergency | RHP-6 kept; the answer mentions P1 | |

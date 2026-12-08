@@ -5,6 +5,7 @@
     uv run python tools/eval.py --config filtered            # phase filter, no rerank
     uv run python tools/eval.py --config improved            # also runs the run-once cases
     uv run python tools/eval.py --config improved-k10
+    uv run python tools/eval.py --config improved-policy    # one place kept for the policy
     uv run python tools/eval.py --config all
     uv run python tools/eval.py --thread-update-only         # U5 alone (changes the policy, then puts it back)
 
@@ -417,7 +418,7 @@ def main():
     from app.bedrock import Bedrock
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", choices=["baseline", "filtered", "improved", "improved-k10", "all"], default="improved")
+    ap.add_argument("--config", choices=["baseline", "filtered", "improved", "improved-k10", "improved-policy", "all"], default="improved")
     ap.add_argument("--run-once-only", action="store_true")
     ap.add_argument("--thread-update-only", action="store_true", help="only case U5, saved to thread-update.json")
     args = ap.parse_args()
