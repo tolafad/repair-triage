@@ -6,19 +6,21 @@ Live record, written as runs happen. **The final project's evaluation comes firs
 
 The final project adds its own retrieval (ingestion, phase filter, Haiku rerank) and a policy assistant. They were evaluated in three ways, each with predictions written before the run in `docs/test-plan.md` (sections O and R):
 
-1. **Assistant evaluation (R5):** `tools/eval.py` on the 30 cases in `tests/eval_cases.json`, comparing three retrieval configurations on the same questions.
+1. **Assistant evaluation (R5):** `tools/eval.py` on the 30 cases in `tests/eval_cases.json`, comparing four retrieval configurations on the same questions.
 2. **Retrieval smoke test (O12):** 5 known questions, baseline vs improved, `tools/check_retrieval.py`.
 3. **Triage regression (O13):** Project 2's 32 triage cases on the new retrieval.
 
 ### Configurations compared (F12)
 
-All three use the same index (S3 Vectors, Titan V2), the same answer prompt and 4 passages per answer. Only how the 4 are chosen differs.
+All four use the same index (S3 Vectors, Titan V2), the same answer prompt and 4 passages per answer. Only how the 4 are chosen differs.
 
-| | baseline | improved (default) | improved-k10 |
-|---|---|---|---|
-| Vector search returns | 4 | 20 | 10 |
-| Filter: active documents, Awaab's Law phase on the date (F11) | no | yes | yes |
-| Haiku rerank to the best 4 (F2) | no | yes | yes |
+| | baseline | filtered (rerank off) | improved (default) | improved-k10 |
+|---|---|---|---|---|
+| Vector search returns | 4 | 4 | 20 | 10 |
+| Filter: active documents, Awaab's Law phase on the date (F11) | no | yes | yes | yes |
+| Haiku rerank to the best 4 (F2) | no | no | yes | yes |
+
+`filtered` was added on 8 Dec so that rerank could be compared on and off with everything else the same (test plan R7). The other three ran on 28 Nov; all four use the same cases and prompt.
 
 ### Method
 
@@ -29,17 +31,17 @@ All three use the same index (S3 Vectors, Titan V2), the same answer prompt and 
 
 ### Results (final, assistant_v2 prompt; `evidence/44-eval/assistant_v2/`)
 
-| Measure | baseline | improved | improved-k10 |
-|---|---|---|---|
-| Turns passed | 17/23 | **22/23** | 21/23 |
-| Expected source among the 4 kept | 13/19 | **19/19** | 18/19 |
-| Mean reciprocal rank of the expected source | 0.487 | **0.974** | 0.895 |
-| Required facts present | 14/19 | **19/19** | 19/19 |
-| Wrong-phase passages kept | **28** | 0 | 0 |
-| Follow-up rewritten to a standalone question | 4/4 | 4/4 | 4/4 |
-| Citations of passages not retrieved | 0 | 0 | 0 |
-| Latency per answer, p50 / p95 | 1.5 s / 2.3 s | 2.8 s / 3.6 s | 2.4 s / 3.0 s |
-| Cost per answer | $0.0032 | $0.0111 | $0.0077 |
+| Measure | baseline | filtered | improved | improved-k10 |
+|---|---|---|---|---|
+| Turns passed | 17/23 | 21/23 | **22/23** | 21/23 |
+| Expected source among the 4 kept | 13/19 | 17/19 | **19/19** | 18/19 |
+| Mean reciprocal rank of the expected source | 0.487 | 0.689 | **0.974** | 0.895 |
+| Required facts present | 14/19 | 18/19 | **19/19** | 19/19 |
+| Wrong-phase passages kept | **28** | 0 | 0 | 0 |
+| Follow-up rewritten to a standalone question | 4/4 | 4/4 | 4/4 | 4/4 |
+| Citations of passages not retrieved | 0 | 0 | 0 | 0 |
+| Latency per answer, p50 / p95 | 1.5 s / 2.3 s | 1.6 s / 2.3 s | 2.8 s / 3.6 s | 2.4 s / 3.0 s |
+| Cost per answer | $0.0032 | $0.0032 | $0.0111 | $0.0077 |
 
 **Run-once cases: 12/12 passed** (in both runs):
 - **A replacement changes the answer (U1, U3):** the policy was replaced with a copy in which a contained leak (P3) is completed within 3 working days; the answer changed from **5 to 3 working days**, citing RHP-8 and RHP-4. Putting the original file back changed it back to 5. Only the 3 changed chunks were embedded the first time, and **0** on the second run (all from the embedding cache, F9).
@@ -51,7 +53,11 @@ All three use the same index (S3 Vectors, Titan V2), the same answer prompt and 
 
 ### Conclusions
 
-- **Improved earns its cost.** Against baseline: every expected source found (19/19 vs 13/19), the right source near the top (MRR 0.97 vs 0.49), no wrong-phase guidance (0 vs 28), 22 vs 17 answers passed, for **3.5 times the cost** ($0.011 vs $0.003 per answer) and about 1.3 s more per answer. Without the filter, which phase's guidance comes back is chance.
+- **The phase filter does most of the work on pass rate** (baseline to filtered, no extra cost): turns passed 17 to 21, expected source 13/19 to 17/19, wrong-phase passages 28 to 0. Without the filter, which phase's guidance comes back is chance.
+- **Rerank, on against off** (filtered to improved): the expected source moves to the top (MRR 0.69 to 0.97) and is found 19/19 instead of 17/19, with turns passed 21 to 22, for **3.5 times the cost** ($0.011 against $0.003 per answer) and about 1.2 s more at p50.
+  - **Gained:** F1 turn 1, where without rerank all 4 passages described what makes damp significant, none gave the timescale and the answer gave none; and I4 turn 2, the policy's section on lifestyle.
+  - **Lost:** M1 passes without rerank and fails with it (see "Failures that remain").
+- **Is rerank worth it?** On these 23 turns the net gain is one answer. The default stays `improved` because the question it fixed (how long to investigate damp and mould) is central to the job; a larger case set would be needed to put a firmer figure on it.
 - **improved-k10** is 30% cheaper and 0.4 s faster, and lost one case (I4: with only 10 retrieved, the policy's "we do not blame a household's lifestyle" section wasn't among them). **Decision (Tola, 29 Nov): keep improved as the default**; at this volume the saving is fractions of a cent per answer.
 - **Rerank does what it is for.** From a trace (test plan Q12): for the Phase 2 damp question the vector top 5 were all about what makes damp *significant*, none giving the timescale; the reranker scored them 0.2 to 0.3 and moved the "10 working days" rule from 12th to 1st.
 
@@ -102,7 +108,7 @@ Possible fix, not made so that the evaluation measures the pipeline as built: ma
 
 ```powershell
 $env:AWS_PROFILE = "personal"
-uv run python tools/eval.py --config all             # about $0.65; versions the policy (always put back)
+uv run python tools/eval.py --config all             # about $0.72; versions the policy (always put back)
 uv run python tools/check_retrieval.py --out evidence/36-retrieval-smoke.json
 uv run python tools/triage_local.py --all             # 32 triage cases, about $0.77
 ```
