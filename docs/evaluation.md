@@ -2,7 +2,7 @@
 
 Live record, written as runs happen. **The final project's evaluation comes first; Project 2's follows unchanged below.** Model: `eu.anthropic.claude-haiku-4-5-20251001-v1:0`, eu-west-2, temperature 0. Predictions come from `docs/test-plan.md`, written before any code.
 
-## Final project evaluation (28 and 29 Nov 2026)
+## Final project evaluation (28 and 29 Nov, extended 8 Dec 2026)
 
 The final project adds its own retrieval (ingestion, phase filter, Haiku rerank) and a policy assistant. They were evaluated in three ways, each with predictions written before the run in `docs/test-plan.md` (sections O and R):
 
@@ -24,7 +24,7 @@ All four use the same index (S3 Vectors, Titan V2), the same answer prompt and 4
 
 ### Method
 
-- **Cases (30):** normal policy questions 8, missing information 3, follow-ups 4 (two turns each), document updates 4, failures 3, prompt injection 4, user isolation 4. Each expected answer names the document section it comes from.
+- **Cases (31):** normal policy questions 8, missing information 3, follow-ups 4 (two turns each), document updates 5, failures 3, prompt injection 4, user isolation 4. Each expected answer names the document section it comes from.
 - **Per configuration:** the 23 answers that depend on retrieval (normal, missing, follow-ups, injection in the question or conversation). **Once, with improved:** the 12 cases that test behaviour (updates, injection inside an uploaded document, failures, isolation). The update cases change the real index; the runner always puts the policy back.
 - **Grading by patterns only, no LLM judge** (plan section 9): the expected document and section among the 4 kept passages (from the retrieval trace); required facts and forbidden text by regex; the "not covered" flag; the follow-up rewrite. Every failure was read by hand and is explained below.
 - **Fixed dates:** each case sets "today", so the phase filter is deterministic (Phase 1 until 29 Nov 2026, Phase 2 from 30 Nov).
@@ -100,7 +100,7 @@ Possible fix, not made so that the evaluation measures the pipeline as built: ma
 
 ### Limitations of this evaluation
 
-- **30 cases, written by the builder,** on 4 documents. They test the behaviours the brief names; they are not a sample of real officers' questions.
+- **31 cases, written by the builder,** on 4 documents. They test the behaviours the brief names; they are not a sample of real officers' questions.
 - **One run per prompt version,** at temperature 0. Rerank order varied slightly between the two runs (improved MRR 0.934, then 0.974) with the same pass/fail results.
 - **Patterns, not judgement:** an answer can contain the right phrase and still be poorly worded. Failures were read by hand; passes were spot-checked, not all read.
 - **Summaries can misstate the rule while the priority is right** (seen 8 Dec in V2 and N3, test plan section V): citations are checked for existence, not meaning.
@@ -111,7 +111,7 @@ Possible fix, not made so that the evaluation measures the pipeline as built: ma
 
 ```powershell
 $env:AWS_PROFILE = "personal"
-uv run python tools/eval.py --config all             # about $0.72; versions the policy (always put back)
+uv run python tools/eval.py --config all             # about $0.72 for three configurations on 28 Nov, plus about $0.07 for filtered; versions the policy (always put back)
 uv run python tools/check_retrieval.py --out evidence/36-retrieval-smoke.json
 uv run python tools/triage_local.py --all             # 34 triage cases, about $0.85
 ```

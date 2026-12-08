@@ -48,7 +48,7 @@ Every case ends in one of: `rejected` (form shown again, nothing stored), `not_a
 | Awaab's Law Phase 2: guidance to support triaging of hazards (scenarios, vulnerability) | GOV.UK, MHCLG, Open Government Licence v3.0 |
 | Riverside Homes repairs policy, RHP-1 to 15 (fictional, written for this project) | Own work |
 
-Links, download steps and the facts the code relies on: `kb/README.md`. Documents are ingested by our own pipeline (`app/ingest/`, `tools/docs.py`, or the Documents page); chunks keep their heading, so citations name the section ("Riverside Homes repairs policy, RHP-8 Water leaks"). Project 2 used a Bedrock Knowledge Base instead; it is not part of this build.
+Links, download steps and the facts the code relies on: `kb/README.md`. Documents are ingested by our own pipeline (`app/ingest/`, `tools/docs.py`, or the Documents page); chunks keep their heading, so citations name the section ("Riverside Homes repairs policy, RHP-8 Water leaks"). Project 2 used a Bedrock Knowledge Base instead; it belongs to Project 2 and stays selectable here for comparison only (`RETRIEVAL=kb`).
 
 ## Technology choices
 

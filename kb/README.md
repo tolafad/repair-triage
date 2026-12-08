@@ -17,7 +17,7 @@ The workspace can't download from gov.uk, so save these yourself. In each case o
 2. Phase 2: https://www.gov.uk/government/publications/awaabs-law-phase-2-guidance-for-social-housing-landlords/awaabs-law-phase-2-guidance-for-social-landlords
 3. Hazards triage: https://www.gov.uk/government/publications/awaabs-law-phase-2-hazards-guidance-for-social-landlords/awaabs-law-phase-2-guidance-to-support-triaging-of-hazards
 
-Downloaded 7 Nov 2026 with the browser's "Save as PDF" (Chrome/Edge); **re-saved 10 Nov with "Headers and footers" unticked**, because the browser's print header (date, page title, URL, page number) was being indexed into every passage (seen on the case page for N2). `tools/check_kb_docs.py` confirms text: Phase 1 52 pages / 17,164 words (was 18,308 with headers); Phase 2 66 / 20,831 (was 21,821); hazards triage 48 / 13,023 (was 13,839). A first attempt with "Microsoft Print to PDF" produced image-only pages with 0 extractable words; it was caught by the check and re-saved.
+Downloaded 7 Nov 2026 with the browser's "Save as PDF" (Chrome/Edge); **re-saved 10 Nov with "Headers and footers" unticked**, because the browser's print header (date, page title, URL, page number) was being indexed into every passage (seen on the case page for N2). Project 2's text check (`tools/check_kb_docs.py`, not part of this repository) confirmed text: Phase 1 52 pages / 17,164 words (was 18,308 with headers); Phase 2 66 / 20,831 (was 21,821); hazards triage 48 / 13,023 (was 13,839). A first attempt with "Microsoft Print to PDF" produced image-only pages with 0 extractable words; it was caught by the check and re-saved.
 
 ## Facts the code relies on (verified against GOV.UK, 7 Nov 2026)
 
