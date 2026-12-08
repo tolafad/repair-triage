@@ -25,7 +25,7 @@ All four use the same index (S3 Vectors, Titan V2), the same answer prompt and 4
 ### Method
 
 - **Cases (31):** normal policy questions 8, missing information 3, follow-ups 4 (two turns each), document updates 5, failures 3, prompt injection 4, user isolation 4. Each expected answer names the document section it comes from.
-- **Per configuration:** the 23 answers that depend on retrieval (normal, missing, follow-ups, injection in the question or conversation). **Once, with improved:** the 12 cases that test behaviour (updates, injection inside an uploaded document, failures, isolation). The update cases change the real index; the runner always puts the policy back.
+- **Per configuration:** the 23 answers that depend on retrieval (normal, missing, follow-ups, injection in the question or conversation). **Once, with improved:** the 12 cases that test behaviour (updates, injection inside an uploaded document, failures, isolation). U5, added on 8 Dec, is a 13th of these and was run on its own. The update cases change the real index; the runner always puts the policy back.
 - **Grading by patterns only, no LLM judge** (plan section 9): the expected document and section among the 4 kept passages (from the retrieval trace); required facts and forbidden text by regex; the "not covered" flag; the follow-up rewrite. Every failure was read by hand and is explained below.
 - **Fixed dates:** each case sets "today", so the phase filter is deterministic (Phase 1 until 29 Nov 2026, Phase 2 from 30 Nov).
 
