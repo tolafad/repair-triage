@@ -1,6 +1,6 @@
 """One triage case, start to finish, through the LangGraph workflow (app/workflow.py).
 
-Used by tools/triage_local.py and later the web app. Every outcome is recorded:
+Used by tools/triage_local.py and the web app. Every outcome is recorded:
 rejected, not_a_repair, needs_review, manual_triage or triaged.
 """
 from dataclasses import dataclass, field

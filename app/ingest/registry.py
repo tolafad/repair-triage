@@ -1,9 +1,8 @@
 """The document registry (R2, R6): the current metadata of each document, every version's
-metadata, and tombstones for deleted documents. SQLite for local runs; the DynamoDB
-version comes with the deployment.
+metadata, and tombstones for deleted documents. SQLite, locally and on the instance's disk.
 
 FileStore keeps each version's raw file, Markdown and metadata JSON (raw/, md/, meta/
-in the plan): a local folder now, the S3 docs bucket with the deployment.
+in the plan): a folder, locally and on the instance's disk.
 """
 from __future__ import annotations
 

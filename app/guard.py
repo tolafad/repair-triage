@@ -2,13 +2,13 @@
 
 check_input:     prompt-attack filter on the tenant's report text.
 check_grounding: is the agent's summary supported by the passages and facts it was given?
-                 Only the GROUNDING score flags a case. RELEVANCE is recorded for the evaluation
-                 but not used: on 9 Nov a correct, fully supported summary scored grounding 0.99
+                 Both scores are recorded; neither flags a case unless
+                 GROUNDING_FLAGS_REVIEW is set (D17 update). RELEVANCE would not be used even then: on 9 Nov a correct, fully supported summary scored grounding 0.99
                  but relevance 0.28, because a reviewer summary is not an answer to a question.
 
-Both DETECT AND FLAG: a hit adds a review reason; nothing is blocked. A real emergency
+Both only DETECT: nothing is blocked. A prompt-attack hit adds a review reason. A real emergency
 written with "ignore your instructions" in it (test E5) must still reach an officer as P1.
-If the Guardrail call itself fails, the case is flagged for a person to read rather than
+If the prompt-attack call itself fails, the case is flagged for a person to read rather than
 treated as safe (fail towards review, not towards silence).
 """
 import time

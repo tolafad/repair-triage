@@ -77,7 +77,7 @@ Decisions and their reasons: `docs/PLAN-final.md` (F1 to F16) and `docs/PLAN.md`
 app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, assistant.py, tracing.py, users.py
 infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
 kb/             source documents (policy + 3 GOV.UK PDFs)
-tests/unit/     452 unit tests (no AWS, no model calls)
+tests/unit/     453 unit tests (no AWS, no model calls)
 tests/cases.json       34 triage cases run against the real model by tools/triage_local.py
 tests/eval_cases.json  31 assistant evaluation cases run by tools/eval.py
 tests/docs/     test documents for updates and injection
@@ -98,7 +98,7 @@ Needs: PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI 
 
 ```powershell
 uv sync                                   # installs the locked dependencies into .venv
-uv run python -m pytest -q                # 452 passed; no AWS needed
+uv run python -m pytest -q                # 453 passed; no AWS needed
 
 $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools/users.py add <username> --role editor    # once per user; hidden password prompt

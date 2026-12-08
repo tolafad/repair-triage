@@ -1,6 +1,6 @@
 """Run test cases end to end against the real model and compare with the expected outcome.
 
-    $env:AWS_PROFILE = "class"
+    $env:AWS_PROFILE = "personal"
     uv run python tools/triage_local.py --case N2
     uv run python tools/triage_local.py --case E3 --repeat 3
     uv run python tools/triage_local.py --all

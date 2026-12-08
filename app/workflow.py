@@ -5,7 +5,7 @@
                  +-> END    +-> END (not a repair / AI unavailable / unusable answer)
     (validate -> END when rejected)
 
-Nodes call the app's own modules (bedrock.py, rules, kb.py), not LangChain models.
+Nodes call the app's own modules (bedrock.py, rules, retrieval.py), not LangChain models.
 The per-case record is the CallLog plus the state below, stored with the case in our own
 account (D13). With TRACING=langsmith, each node is also a LangSmith EU span, masked
 (app/tracing.py, F3).
@@ -149,7 +149,7 @@ def build_graph(bedrock: Bedrock, properties: dict[str, dict], search_factory: C
             if reason and config.GROUNDING_FLAGS_REVIEW:
                 result.issues.append(reason)
         if state["agent"].search_failed:
-            result.issues.append("Policy sources unavailable (the Knowledge Base search failed): nothing in the "
+            result.issues.append("Policy sources unavailable (the policy search failed): nothing in the "
                                  "summary was checked against the policy; check the policy directly")
         review = decision.review_reasons or result.issues or state["notes"]
         return {"check": result, "grounding": grounding, "status": "needs_review" if review else "triaged"}

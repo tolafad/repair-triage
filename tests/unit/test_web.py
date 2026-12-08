@@ -331,3 +331,9 @@ def test_m8_role_change_applies_without_signing_in_again(make):
     assert c.get("/editor-page").status_code == 403
     app.users.set_role("bob", "editor")
     assert c.get("/editor-page").status_code == 200
+
+
+def test_checkboxes_are_not_stretched_like_text_inputs():
+    from pathlib import Path
+    css = (Path(__file__).resolve().parents[2] / "app" / "static" / "style.css").read_text(encoding="utf-8")
+    assert "input[type=checkbox] { display: inline-block; width: auto;" in css

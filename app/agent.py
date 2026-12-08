@@ -4,7 +4,7 @@ The agent does not decide anything: priority, deadlines, review reasons and
 referral come from the rules (step 4) and are passed in as fixed facts. Its job
 is to explain them from the policy, cite the passages it used, and say what the
 officer still needs to ask. Tool loop on the Converse API:
-  search_policy(query)       -> numbered passages from the Knowledge Base
+  search_policy(query)       -> numbered passages from the policy documents
   get_property_history()     -> this case's property only (no ID parameter: the
                                 property is bound by the code, so text in the
                                 report cannot switch it to another tenant's home)
@@ -72,7 +72,7 @@ class AgentResult:
     summary: SubmittedSummary
     turns: int
     tool_calls: list[dict] = field(default_factory=list)
-    search_failed: bool = False      # the Knowledge Base could not be searched (test E14)
+    search_failed: bool = False      # the policy search failed (test E14)
 
 
 SEARCH_UNAVAILABLE = ("Policy search is unavailable right now. Do not state any policy, duty or timescale "

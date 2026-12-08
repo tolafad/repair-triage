@@ -1,4 +1,4 @@
-"""Per-user sign-in and roles (F5). SQLite locally; DynamoDB with the deployment.
+"""Per-user sign-in and roles (F5). SQLite, locally and on the instance's disk.
 
 - Passwords are stored only as salted scrypt hashes (werkzeug).
 - Wrong password and unknown username give the same message, and an unknown username

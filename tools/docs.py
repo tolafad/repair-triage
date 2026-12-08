@@ -1,4 +1,4 @@
-"""Manage ingested documents from the command line (until the Documents page exists).
+"""Manage ingested documents from the command line (the Documents page does the same).
 
     $env:AWS_PROFILE = "personal"
     uv run python tools/docs.py upload "kb/Riverside Homes — Responsive Repairs and Hazards Policy.docx"
@@ -9,7 +9,7 @@
     uv run python tools/docs.py history riverside-homes-responsive-repairs-and-hazards-policy
     uv run python tools/docs.py replace <doc_id> <file> | archive <doc_id> | restore <doc_id> | delete <doc_id>
 
-Local registry and files in runs/ (DynamoDB and S3 come with the deployment); vectors
+Local registry and files in runs/ (the deployed app keeps its own on its disk); vectors
 in the S3 Vectors index named in SSM. --user sets who the change is recorded against.
 """
 import argparse
