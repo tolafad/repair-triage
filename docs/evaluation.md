@@ -127,7 +127,7 @@ uv run python tools/triage_local.py --all             # 34 triage cases, about $
 - **Prompt improvements, each for a measured failure:** extraction_v1 → v2 (an insecure door read as routine: P4 → P1); vision_v1 → v2 (a bucket drip read as uncontrolled water: P1 → P3); agent_v1 → v2 (a wrong home detail; six searches cut to two, cost −58%).
 - **Code changes driven by results** outnumber prompt changes (table below): retries, the leak rule (D14a), the review message for a photo that doesn't show the problem (D15), the Knowledge Base split by policy section, the RHP-7 temporary-heaters rule, the output-check exceptions, and two Guardrail settings chosen by measurement.
 - **Where my predictions were wrong,** it is recorded: N5 (the second issue was kept, not dropped), E3 (the model missed the mould entirely rather than seeing less), E10 (the agent did not invent a timescale), the Guardrail at LOW (it passed E6, which I expected it to flag), X5 (the small mould patch was not over-escalated).
-- **Cost:** about $0.015 per triaged report, measured (`docs/cost-estimate.md`).
+- **Cost:** about $0.015 per triaged report, measured (Project 2's figure; the final project's is in `docs/cost-estimate.md`).
 
 "Prompt" here means **both** the system prompt file (`app/prompts/extraction_vN.md`) **and** the field descriptions in `app/rules/models.py`, because the field descriptions are sent to the model as the tool schema and act as per-field instructions. A version number covers both.
 

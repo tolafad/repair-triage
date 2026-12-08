@@ -6,7 +6,7 @@ A staff tool for the repairs officers of a UK social landlord. A tenant's repair
 
 The landlord, **Riverside Homes, is fictional** and so are its tenants and homes. The law is real: Awaab's Law sets deadlines for social landlords in England (emergency hazards made safe within 24 hours, significant hazards investigated within 10 working days).
 
-**Architecture:** `docs/architecture.png` · **Plan and decisions:** `docs/PLAN-final.md` · **Test plan:** `docs/test-plan.md` · **Evaluation:** `docs/evaluation.md`
+**Architecture:** `docs/architecture.png` · **Plan and decisions:** `docs/PLAN-final.md` · **Test plan:** `docs/test-plan.md` · **Evaluation:** `docs/evaluation.md` · **Cost and cleanup:** `docs/cost-estimate.md`
 
 ![Architecture](docs/architecture.png)
 
