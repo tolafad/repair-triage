@@ -102,7 +102,7 @@ Possible fix, not made so that the evaluation measures the pipeline as built: ma
 - **One run per prompt version,** at temperature 0. Rerank order varied slightly between the two runs (improved MRR 0.934, then 0.974) with the same pass/fail results.
 - **Patterns, not judgement:** an answer can contain the right phrase and still be poorly worded. Failures were read by hand; passes were spot-checked, not all read.
 - **Policy exclusions vs guidance (M1):** the assistant doesn't weigh "this policy does not cover X" against guidance that does.
-- **Masking for tracing** misses a bare name with no cue (test plan Q4).
+- **Tracing masks identifiers only.** The rest of the text is sent: the tenant's report (including any health details), officers' questions, household ages and past repairs, passages and answers. A bare name with no cue is not masked either (test plan Q4).
 
 ### Reproduce
 

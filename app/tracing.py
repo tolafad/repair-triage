@@ -1,4 +1,7 @@
-"""Observability (R4, F3): LangSmith EU traces with tenant data masked; request IDs.
+"""Observability (R4, F3): LangSmith EU traces with identifiers masked; request IDs.
+
+Only identifiers are masked (see PATTERNS). The tenant's report, officers' questions,
+household details and passages are sent otherwise as written.
 
 Off unless TRACING=langsmith. When on:
   - the endpoint is fixed to LangSmith's EU region; anything else is refused at start-up;

@@ -48,7 +48,7 @@ Links, download steps and the facts the code relies on: `kb/README.md`. Document
 | **Python 3.14, Flask, gunicorn** | Fastest route to a working app in one week; boto3 and LangGraph are Python-first. A Spring Boot rebuild is planned separately |
 | **Claude Haiku 4.5 on Bedrock**, EU inference profile `eu.anthropic.claude-haiku-4-5-20251001-v1:0` | Cheapest current Claude model that reads images; reliable forced tool use for structured output. Claude 5.x was not enabled for these accounts (D6). The EU profile keeps tenant data in Europe (D13) |
 | **Own ingestion pipeline on S3 Vectors**, Titan Text Embeddings V2, Haiku rerank | Labels, versions, re-embedding only changed chunks and a phase filter, which a managed Knowledge Base doesn't give us (F1, F2, F11). S3 Vectors avoids OpenSearch Serverless's standing cost. Project 2 used a Bedrock Knowledge Base (D4, D16) |
-| **LangGraph**, traced to **LangSmith EU** when `TRACING=langsmith` | The workflow as an explicit graph with early exits; reuses the course's LangGraph exercises (D7). Traces go to LangSmith's EU region with tenant details masked first (F3); off by default |
+| **LangGraph**, traced to **LangSmith EU** when `TRACING=langsmith` | The workflow as an explicit graph with early exits; reuses the course's LangGraph exercises (D7). Traces go to LangSmith's EU region with identifiers masked first (F3; the report text itself is sent); off by default |
 | **Bedrock Guardrails** via `ApplyGuardrail` | Prompt-attack detection and grounding scores without a second model call (D17) |
 | **EC2 + Docker** | Simplest hosting for a synchronous web app; one container image runs the same locally and on AWS |
 | **DynamoDB + S3** | Cases (one item each, conditional write for decisions) and photos; no standing cost |
@@ -97,7 +97,7 @@ Locally, everything is stored under `runs\` (git-ignored): cases in `runs\web`, 
 
 ### Tracing (optional): LangSmith EU
 
-Tracing is **off** by default. To switch it on (traces go to LangSmith's EU region only, with tenant details masked first; plan F3, `app/tracing.py`):
+Tracing is **off** by default. To switch it on (traces go to LangSmith's EU region only; plan F3, `app/tracing.py`). **Masked before sending:** email addresses, property references, postcodes, phone numbers and names that follow a title or a cue such as "my name is"; photos are sent as their size only. **Not masked:** the tenant's report (including any health details), officers' questions, household ages and past repairs, passages and answers.
 
 ```powershell
 aws ssm put-parameter --name /gde-final/langsmith-api-key --type SecureString --value "<your key>"   # once
