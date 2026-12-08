@@ -309,12 +309,6 @@ def test_r_n7_system_prompt_gives_todays_uk_date_and_version(tmp_path):
     _, turn = a.ask("anna", "Is excess cold covered by Awaab's Law now?")
     system = client.requests[0]["system"][0]["text"]
     assert "Today's date is Tuesday 1 December 2026 (UK)" in system
-    assert turn["trace"]["prompt_version"] == A.PROMPT_VERSION == "assistant_v3"
+    assert turn["trace"]["prompt_version"] == A.PROMPT_VERSION == "assistant_v2"
     late = datetime(2026, 11, 29, 23, 30, tzinfo=timezone.utc)   # still 29 Nov in the UK (GMT)
     assert "Sunday 29 November 2026" in pack_context("q", [], "", [], Preferences(), now=late).system
-
-
-def test_x8_the_answer_prompt_asks_for_circumstances_that_change_the_answer():
-    from app.assistant import ANSWER_SYSTEM, PROMPT_VERSION
-    assert PROMPT_VERSION == "assistant_v3"
-    assert "could change the priority or timescale, say so, state the condition" in ANSWER_SYSTEM

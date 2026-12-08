@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 8 Dec | No AWS, no model calls | **472 passed** | Run `uv run python -m pytest -q` |
+| Unit tests | 8 Dec | No AWS, no model calls | **471 passed** | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -541,4 +541,4 @@ Each prompt version re-runs **all** of sections A–C (a fix that breaks another
 | ID | Case | Expected | Prediction | Actual |
 |---|---|---|---|---|
 | X9 | **Live**: `eval.py --config improved-policy`, 23 turns | At least 22 pass | 22/23, answers a little longer. The risk is M1 or a 'not covered' case gaining conditions nobody asked about | Run 8 Dec: **22/23, 19/19** (`evidence/44-eval/assistant_v3/`), MRR 0.947 (v2 run 0.974), not-covered flag 3/4 (2/4: M3 now flagged), $0.0111, p50 3.1 s; mean answer 60 words (59). The pass condition is met. **But reading the answers, F3 turn 1 is worse and the patterns did not catch it:** it calls P1 an Awaab's Law priority, gives "anyone in the household is vulnerable" without the October to April condition in that sentence, and says total loss is "P1 or P2" in winter, leaving out RHP-7's P3 where nobody is vulnerable. The v2 answer was right. One run each |
-| X10 | **Live**: the X7 follow-up again | Says symptoms would make it P1 and cites RHP-6 | Pass, but less sure than for X9: the model may mention vulnerability without the symptoms condition | |
+| X10 | **Live**: the X7 follow-up again | Says symptoms would make it P1 and cites RHP-6 | Pass, but less sure than for X9: the model may mention vulnerability without the symptoms condition | Run 8 Dec (`evidence/63-assistant-v3.png`), $0.0128. **Prediction wrong. FAIL.** The answer now cites RHP-6 but **misreads it**: it says a child under 5 means the hazard "is classified as significant under Riverside Homes' policy" (RHP-6 says that of mould in a room where a vulnerable person sleeps) and still leaves out that symptoms make it P1. **Decision: `assistant_v3` removed the same day**; the app is back on `assistant_v2`. No second attempt, as agreed beforehand |

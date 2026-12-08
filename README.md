@@ -77,7 +77,7 @@ Decisions and their reasons: `docs/PLAN-final.md` (F1 to F16) and `docs/PLAN.md`
 app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, assistant.py, tracing.py, users.py
 infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
 kb/             source documents (policy + 3 GOV.UK PDFs)
-tests/unit/     472 unit tests (no AWS, no model calls)
+tests/unit/     471 unit tests (no AWS, no model calls)
 tests/cases.json       34 triage cases run against the real model by tools/triage_local.py
 tests/eval_cases.json  31 assistant evaluation cases run by tools/eval.py
 tests/docs/     test documents for updates and injection
@@ -98,7 +98,7 @@ Needs: PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI 
 
 ```powershell
 uv sync                                   # installs the locked dependencies into .venv
-uv run python -m pytest -q                # 472 passed; no AWS needed
+uv run python -m pytest -q                # 471 passed; no AWS needed
 
 $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools/users.py add <username> --role editor    # once per user; hidden password prompt
@@ -185,7 +185,7 @@ Same index, answer prompt and four passages per answer; only how the four are ch
 ## Known limitations
 
 - **Summaries can state a rule wrongly while the priority is right** (test plan section V). The checks confirm a citation was retrieved, not that it says what the sentence claims.
-- **The assistant can leave out the deciding rule.** On the follow-up "And if a child under 5 lives there?" it answers the investigation timescale without saying that symptoms would make it an emergency. Keeping a policy passage among its sources (RHP-6) did not change the answer (test plan X7).
+- **The assistant can leave out the deciding rule.** On the follow-up "And if a child under 5 lives there?" it answers the investigation timescale without saying that symptoms would make it an emergency. Keeping a policy passage among its sources (RHP-6) did not change the answer, and neither did an added prompt instruction, which was removed (test plan X7, X10).
 - **The output date check can remove a true sentence** about past repairs, because the date did not come from the rules. The officer sees it listed as removed.
 - **Masking covers identifiers only.** Report text, including health details, is sent to LangSmith EU.
 - **The grounding score is recorded, not used:** it did not separate good summaries from bad ones.

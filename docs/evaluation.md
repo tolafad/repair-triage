@@ -84,6 +84,7 @@ Run after the four above, with the same prompt and cases (test plan X and Y). Th
 |---|---|---|---|
 | assistant_v1 → v2 | N7 failed in all three configurations: asked on 7 Dec whether excess cold is covered "now", the answer was "not yet, from 30 November 2026", with the right passages kept. The phase filter knew the date; the model was never told it | The system prompt ends with today's UK date | Full re-run: N7 passes in all three; turns passed +1 each (16 → 17, 21 → 22, 20 → 21); nothing else changed; cost unchanged |
 | extraction_v2 → v3 (8 Dec) | On AWS, "he has asthma" was recorded as a symptom and a mould case became P1 instead of P2 (test plan T9; reproduced as V1) | A condition on its own is not a symptom; an age is not guessed from "son" or "child" | V1 P1 → P2; V2 and N3 (real symptoms) stay P1; all triage cases 34/34 (`evidence/59`), $0.025 a case |
+| assistant_v2 → v3 (8 Dec), **tried and removed** | The follow-up about a child under 5 leaves out that symptoms make damp an emergency (T10, X7) | "If a passage says a circumstance mentioned in the question could change the priority or timescale, say so…" | 22/23 and 19/19 as before, but the target answer still omitted the rule and misread RHP-6 (X10), and the heating answer (F3) got worse while its patterns still passed (X9). The app stays on `assistant_v2` |
 
 ### One poor result explained from its trace (R4)
 
