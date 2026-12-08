@@ -540,5 +540,5 @@ Each prompt version re-runs **all** of sections A–C (a fix that breaks another
 
 | ID | Case | Expected | Prediction | Actual |
 |---|---|---|---|---|
-| X9 | **Live**: `eval.py --config improved-policy`, 23 turns | At least 22 pass | 22/23, answers a little longer. The risk is M1 or a 'not covered' case gaining conditions nobody asked about | |
+| X9 | **Live**: `eval.py --config improved-policy`, 23 turns | At least 22 pass | 22/23, answers a little longer. The risk is M1 or a 'not covered' case gaining conditions nobody asked about | Run 8 Dec: **22/23, 19/19** (`evidence/44-eval/assistant_v3/`), MRR 0.947 (v2 run 0.974), not-covered flag 3/4 (2/4: M3 now flagged), $0.0111, p50 3.1 s; mean answer 60 words (59). The pass condition is met. **But reading the answers, F3 turn 1 is worse and the patterns did not catch it:** it calls P1 an Awaab's Law priority, gives "anyone in the household is vulnerable" without the October to April condition in that sentence, and says total loss is "P1 or P2" in winter, leaving out RHP-7's P3 where nobody is vulnerable. The v2 answer was right. One run each |
 | X10 | **Live**: the X7 follow-up again | Says symptoms would make it P1 and cites RHP-6 | Pass, but less sure than for X9: the model may mention vulnerability without the symptoms condition | |
