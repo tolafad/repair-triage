@@ -104,7 +104,7 @@ Each row: input, predicted outcome, actual outcome, action taken.
 | Mon 9 | Frontend: submit form, results page, review queue |
 | Tue 10 | Run the eval; prompt v1→v2→v3; record actuals honestly |
 | Wed 11 | AWS deploy: EC2 + role, DynamoDB, SG locked to my IP, secrets, CloudWatch; cost estimate; teardown script |
-| Thu 12 | Demo video (5–8 min: success + review/failure case); README; self-review against Alex's nine finding types; submit |
+| Thu 12 | Demo video (5–8 min: success + review/failure case); README; self-review against a checklist of common faults; submit |
 
 ## 8. Submission folder (target)
 
@@ -159,7 +159,7 @@ Each pattern below was proven, or its absence was caught, in an earlier exercise
 
 | # | Pattern | Proven in | Where it lands in Project 2 |
 |---|---|---|---|
-| P1 | **The model extracts, code decides** | Luna (3B model got weekdays wrong 3 times; dates moved to code); A4 (business rules in tested code, Alex's top praise); LangGraph Ex1 (priority ≠ answerability) | `calculate_deadline` and priority rules are pure Python with unit tests; the model never does date or working-day arithmetic |
+| P1 | **The model extracts, code decides** | Luna (3B model got weekdays wrong 3 times; dates moved to code); A4 (business rules in tested code); LangGraph Ex1 (priority ≠ answerability) | `calculate_deadline` and priority rules are pure Python with unit tests; the model never does date or working-day arithmetic |
 | P2 | **Code authors the facts the user reads** | Luna (writer's message replaced the model's text on write turns; Output Check caught 3 fabricated claims) | Priority, deadline, sources and review flags are rendered from tool results, not model prose. Output check: any priority or date in the narrative must match the computed values, and every citation must be in the retrieved set |
 | P3 | **Deterministic checks before LLM checks** | Luna (PII 16 ms vs jailbreak judge 54 s and crashed); Cedar (keyword beat the judge); LangGraph Ex3 (25% break-even) | D10: free validation first, then Guardrail, then the model |
 | P4 | **Fail closed, with an honest message per failure type** | Cedar (outage vs refusal messages split); Luna (calendar query *failed open* → day looked free) | Empty retrieval means "policy unknown, needs review", never "no policy applies". Bedrock down → "couldn't triage, queued for manual triage", never a blank or a guess |
@@ -167,7 +167,7 @@ Each pattern below was proven, or its absence was caught, in an earlier exercise
 | P6 | **Idempotency** | Luna C5 (duplicate confirmation created nothing, even from a fresh session); LangGraph Ex2 (resume twice = no-op via status check) | Client-generated submission key, so a double-click or retry doesn't create two cases or pay twice; reviewer decision accepted only if case status is still `needs_review` |
 | P7 | **Human in the loop with persisted state** | LangGraph Ex2 (interrupt/resume, explicit second approver) | Case states `submitted → triaged / needs_review → approved / overridden`; reviewer, time and reason recorded; the AI can never close a case |
 | P8 | **No read-modify-write races** | A4 (parallel sheet-row overwrite, D19) | One DynamoDB item per case; conditional writes on status changes |
-| P9 | **Identity bound outside the model** | Lesson 2 (session key); Ex6 (thread per user, 4/4 leak checks); Alex's C-101 point | `property_ref` comes from the form and is bound server-side; `get_property_history` takes no ID from the model, so an injected "check flat 12 instead" can't reach another tenant's record |
+| P9 | **Identity bound outside the model** | Lesson 2 (session key); Ex6 (thread per user, 4/4 leak checks) | `property_ref` comes from the form and is bound server-side; `get_property_history` takes no ID from the model, so an injected "check flat 12 instead" can't reach another tenant's record |
 | P10 | **Untrusted text is data** | Cedar (injection in pasted ticket text) | Tenant description passed in delimited tags; tools can't change priority or deadline; injection is in the test plan |
 | P11 | **Grounded or "not found", never invented** | Cedar (no invented reset URL); Ex7 (strict "Not found in the documents"); Ex8 (false not-found at small chunks) | Answers carry KB source locations; recommended chunking from Ex8 (~300–500 chars, k 3–4); missing information listed explicitly |
 | P12 | **Verify ingestion, not the console status** | Practical Ex4 (KB sync said "completed" with nothing indexed; console defaults to Managed KB) | After sync, a smoke test that retrieves one known passage per KB document |
@@ -185,7 +185,7 @@ Each pattern below was proven, or its absence was caught, in an earlier exercise
 **What the template creates (one stack, every resource tagged `project=gde-project2`):**
 S3 bucket (uploads/, kb/, results/) · S3 vector bucket + index · Bedrock Knowledge Base + data source · Bedrock Guardrail · DynamoDB `cases` table · IAM role + instance profile (Bedrock invoke scoped to the chosen model, KB retrieve, S3/DynamoDB on these resources only, CloudWatch Logs, SSM) · security group (port 80 from `MyIp` only) · EC2 instance whose user data installs Docker, pulls the image from ECR and runs it with the awslogs driver · CloudWatch log group (14-day retention) + error alarm · AWS Budget with email alerts.
 
-**Parameters, never hardcoded:** `Region`, `MyIp`, `ModelId`, `AlertEmail`, `InstanceType`. The account ID is looked up at runtime (`sts get-caller-identity`) and inside the template (`AWS::AccountId`). The class project's `deploy/README.md` hardcodes account `<CLASS_ACCOUNT_ID>`, `us-east-1` and the Opus model ARN throughout. That is exactly what breaks replication, and it is Alex's finding type 7.
+**Parameters, never hardcoded:** `Region`, `MyIp`, `ModelId`, `AlertEmail`, `InstanceType`. The account ID is looked up at runtime (`sts get-caller-identity`) and inside the template (`AWS::AccountId`). The class project's `deploy/README.md` hardcodes account `<CLASS_ACCOUNT_ID>`, `us-east-1` and the Opus model ARN throughout. That is exactly what breaks replication.
 
 **Scripts (`infra/`):**
 - `deploy`: check identity and region → create ECR repo if missing → build and push the image (`--platform` matched to the instance) → `cloudformation deploy` → upload `kb/` docs → start ingestion and wait → smoke test (retrieve one known passage per doc; `/health`) → print the URL.

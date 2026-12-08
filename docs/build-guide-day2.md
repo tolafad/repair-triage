@@ -77,7 +77,7 @@ These names are fixed by the tests. Use pydantic `BaseModel`.
 | `Decision` | `priority: Priority \| None`, `issues: list[IssueDecision]`, `review_reasons: list[str]`, `rule_refs: list[str]`, `awaabs_law_applies: bool`, `referral: str \| None` |
 | `Deadlines` | `make_safe_by: datetime \| None`, `investigate_by: date \| None`, `complete_by: date \| None`, `written_summary_rule: str \| None`, `safety_work_rule: str \| None` |
 
-**Give every field a `Field(description=...)`.** In step 3 these models become the JSON schema the model fills in, and the descriptions are the model's instructions for each field. Empty descriptions on AI-facing parameters is one of Alex's nine recurring findings.
+**Give every field a `Field(description=...)`.** In step 3 these models become the JSON schema the model fills in, and the descriptions are the model's instructions for each field. Empty descriptions on AI-facing parameters are a common fault.
 
 ### 1b. `calendar.py` and `phases.py`
 
