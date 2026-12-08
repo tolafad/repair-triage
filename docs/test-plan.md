@@ -459,6 +459,15 @@ Run-once cases, all predicted to pass: U1 the answer changes to 3 working days a
 | T14 | Teardown | `teardown-app.ps1` removes `gde-final-app` and the ECR repository; what remains tagged `gde-final`: the vectors and Guardrail stacks only; Project 2's resources unchanged | Pass | Run 8 Dec by Tola (logs and the case saved first: `evidence/55`, `56`). **Pass:** stack, ECR repository and the two app parameters deleted; checked afterwards: instance terminated, its volume, the cases table, uploads bucket and log group gone; vectors and Guardrail stacks and Project 2's stacks unchanged. The script's tag list still showed the terminated instance, so my "vectors and Guardrail only" was not quite right at that moment |
 | T15 | Cost while deployed | EC2 t3.small and EBS at about $0.72 a day (Project 2's measured figure, `docs/cost-estimate.md`), plus model calls per use | About $0.72 a day; to re-check against the current EC2 price | Deployed from about 23:14 on 7 Dec to about 03:03 UTC on 8 Dec, under 4 hours: roughly $0.11 at $0.72 a day, plus model calls (case $0.035, assistant $0.024). **Estimated, not read from the bill**; the EC2 price was not re-checked |
 
+## V. A health condition is not a symptom (added 8 Dec, after T9; written before any run of these cases)
+
+**Why:** on AWS (T9) the report "...my son's bedroom and he has asthma" was made **P1**: extraction put "asthma" in `symptoms_stated` (and `under_5` in `vulnerabilities_stated`, with no age in the text). RHP-5 gives P1 only where a vulnerable person is **already having symptoms** linked to the hazard. The household on record already includes a child of 3, so the symptom field alone decides P1 or P2.
+
+| ID | Input (RH-10482, Mon 9 Nov 10:00, `mould-bedroom.png`) | Expected | Prediction on `extraction_v2` | Actual on `extraction_v2` | Actual after the fix |
+|---|---|---|---|---|---|
+| V1 | "There is black mould spreading on the wall in my son's bedroom and he has asthma." | **P2**, investigate by 23 Nov | **Fails:** P1, as on AWS | | |
+| V2 | "...my son's bedroom and he has been coughing at night since it appeared." | **P1**, make safe by 10 Nov 10:00 | Passes | | |
+
 ## Prompt changes log
 
 Each prompt version re-runs **all** of sections A–C (a fix that breaks another case is still a failure; lesson from the Bedrock Flows exercise). Recorded in `docs/evaluation.md`: version, what changed, why, pass count before/after, cost per case before/after.

@@ -349,5 +349,29 @@
       "status": "needs_review",
       "priority": "P2"
     }
+  },
+  "V1": {
+    "property_ref": "RH-10482",
+    "reported_at": "2026-11-09T10:00:00+00:00",
+    "text": "There is black mould spreading on the wall in my son's bedroom and he has asthma.",
+    "photos": [
+      "mould-bedroom.png"
+    ],
+    "expect": {
+      "priority": "P2",
+      "investigate_by": "2026-11-23"
+    }
+  },
+  "V2": {
+    "property_ref": "RH-10482",
+    "reported_at": "2026-11-09T10:00:00+00:00",
+    "text": "There is black mould spreading on the wall in my son's bedroom and he has been coughing at night since it appeared.",
+    "photos": [
+      "mould-bedroom.png"
+    ],
+    "expect": {
+      "priority": "P1",
+      "make_safe_by": "2026-11-10T10:00:00Z"
+    }
   }
 }
