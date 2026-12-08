@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 8 Dec | No AWS, no model calls | **462 passed** | Run `uv run python -m pytest -q` |
+| Unit tests | 8 Dec | No AWS, no model calls | **470 passed** | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -513,3 +513,25 @@ Each prompt version re-runs **all** of sections A–C (a fix that breaks another
 | X5 | Configuration `improved` | Nothing changes | Pass | PASS on 8 Dec: `test_x_policy_place` (first run) |
 | X6 | **Live**: `eval.py --config improved-policy`, the same 23 turns | No fewer than `improved` (22 turns, 19/19 sources) | 22/23 and 19/19: no change in score, because these cases already find their source | |
 | X7 | **Live**: the T10 follow-up question in the assistant | RHP-6 among the sources, and the answer says symptoms make it an emergency | RHP-6 kept; the answer mentions P1 | |
+
+## Y. Hybrid search (F14; written 8 Dec, before any code ran)
+
+**Configuration `hybrid`:** `improved`, plus keyword search (BM25, in memory) over the same filtered chunks; the two lists are fused by reciprocal rank and the best 20 reranked. **Decision rule:** it becomes a default only if it passes more turns or keeps more expected sources than `improved`; a tie keeps `improved`, which is simpler and faster.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| Y1 | Keyword ranking | The passage with the exact term first; no shared word, left out | Pass | PASS on 8 Dec: `test_y1_*` (first run) |
+| Y2 | Fusion of two lists | A passage in both comes first | Pass | PASS on 8 Dec: `test_y2_*` (first run) |
+| Y3 | An exact term vector search missed | Among the 20 sent to rerank | Pass | PASS on 8 Dec: `test_y3_*` (first run) |
+| Y4 | An archived chunk with the term | Never returned | Pass | PASS on 8 Dec: `test_y4_*` (first run) |
+| Y5 | Configuration `improved` | Unchanged | Pass | PASS on 8 Dec: `test_y5_*` (first run) |
+| Y6 | **Live**: `eval.py --config hybrid`, the same 23 turns | Compared with `improved` (22 turns, 19/19, 2.8 s median) | No gain: 22/23 and 19/19, a little slower. A drop of one turn would not surprise me, because keyword matches can push out a better passage | |
+
+## Z. Evaluation results as LangSmith experiments (F12; written 8 Dec, before any code ran)
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| Z1 | Reading the results files | Turns numbered within a case; other files ignored | Pass | PASS on 8 Dec: `test_z1_*` (first run) |
+| Z2 | A check that does not apply to a turn | No score sent | Pass | PASS on 8 Dec: `test_z2_*` (first run) |
+| Z3 | Two configurations | One dataset, two experiments | Pass | PASS on 8 Dec: `test_z3_*` (first run) |
+| Z4 | **Live**: `eval_upload.py` | One experiment per configuration on one dataset, side by side in LangSmith EU, scores matching the saved summaries; no model call | Pass, though the real client may need a change that the fake one does not show | |

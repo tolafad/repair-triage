@@ -16,6 +16,7 @@ Every search leaves a trace record (R4, R5).
 Configurations (F12): "baseline" = vector top TOP_N, no filter, no rerank;
 "filtered" = the filter, vector top TOP_N, no rerank (R1: rerank off, to compare with "improved");
 "improved-policy" = "improved" with one place kept for the landlord's policy;
+"hybrid" = "improved" with BM25 keyword results fused in before rerank (app/bm25.py);
 "improved" = filter + retrieve RETRIEVE_K + rerank to TOP_N; "improved-k10" = the same
 retrieving 10 (half the rerank cost).
 """
@@ -28,6 +29,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app import bm25
 from app.bedrock import Bedrock, BedrockRequestRejected, BedrockUnavailable, CallLog, forced_tool, tool_input
 from app.ingest.embed import TitanEmbedder
 from app.kb import Passage
@@ -54,6 +56,7 @@ class SearchConfig:
     retrieve_k: int
     top_n: int = TOP_N
     reserve_policy: bool = False   # keep one place for the landlord's own policy
+    hybrid: bool = False           # add keyword (BM25) results before rerank (F14)
 
 
 BASELINE = SearchConfig("baseline", use_filter=False, rerank=False, retrieve_k=TOP_N)
@@ -68,7 +71,21 @@ IMPROVED_K10 = SearchConfig("improved-k10", use_filter=True, rerank=True, retrie
 IMPROVED_POLICY = SearchConfig("improved-policy", use_filter=True, rerank=True, retrieve_k=RETRIEVE_K,
                                reserve_policy=True)
 POLICY_MIN_SCORE = 0.5   # a policy passage the reranker scored lower is not worth a place
-CONFIGS = {c.name: c for c in (BASELINE, FILTERED, IMPROVED, IMPROVED_K10, IMPROVED_POLICY)}
+# "improved" with keyword search added: the two result lists are fused before rerank (F14).
+HYBRID = SearchConfig("hybrid", use_filter=True, rerank=True, retrieve_k=RETRIEVE_K, hybrid=True)
+CONFIGS = {c.name: c for c in (BASELINE, FILTERED, IMPROVED, IMPROVED_K10, IMPROVED_POLICY, HYBRID)}
+
+
+def matches(md: dict, flt: dict | None) -> bool:
+    """The phase filter applied in code, for chunks that did not come from a vector query."""
+    if flt is None:
+        return True
+    if "$and" in flt:
+        return all(matches(md, f) for f in flt["$and"])
+    (field, condition), = flt.items()
+    if "$eq" in condition:
+        return md.get(field) == condition["$eq"]
+    return md.get(field) in condition["$in"]
 
 
 class ChunkScore(BaseModel):
@@ -172,6 +189,10 @@ class DocumentSearch:
         hits = self.index.client.query_vectors(**kw).get("vectors", [])
         record["ms"]["query"] = int((time.perf_counter() - t1) * 1000)
         hits = [h for h in hits if h.get("metadata", {}).get("text")]
+        if cfg.hybrid:
+            t1 = time.perf_counter()
+            hits, record["keyword"] = self._add_keyword_hits(query, hits, record["filter"])
+            record["ms"]["keyword"] = int((time.perf_counter() - t1) * 1000)
         record["retrieved"] = [{"key": h["key"], "score": round(1 - float(h.get("distance", 1.0)), 4)} for h in hits]
 
         order = list(range(len(hits)))
@@ -204,6 +225,17 @@ class DocumentSearch:
         record["kept"] = [{"id": p.id, "key": p.uri, "heading": headings.get(p.uri, "")} for p in found]
         self.trace.append(record)
         return found
+
+    def _add_keyword_hits(self, query: str, vector_hits: list, flt: dict | None) -> tuple[list, list]:
+        """Fuse BM25 over the same filtered chunks with the vector results. A chunk found only by
+        keyword has no distance, so its recorded vector score is 0."""
+        chunks = [(k, md) for k, md in self.index.list_all().items() if md.get("text") and matches(md, flt)]
+        texts = [f"{md.get('heading_path', '')} {md['text']}" for _, md in chunks]
+        keyword = [chunks[i] for i in bm25.rank(query, texts, self.config.retrieve_k)]
+        by_key = {k: {"key": k, "metadata": md} for k, md in keyword}
+        by_key.update({h["key"]: h for h in vector_hits})
+        order = bm25.fuse([[h["key"] for h in vector_hits], [k for k, _ in keyword]], self.config.retrieve_k)
+        return [by_key[k] for k in order], [k for k, _ in keyword]
 
     def _passage(self, hit: dict, score: float) -> Passage:
         existing = next((p for p in self.passages.values() if p.uri == hit["key"]), None)

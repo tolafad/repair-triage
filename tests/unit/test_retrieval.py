@@ -213,7 +213,7 @@ def test_improved_k10_retrieves_10_and_reranks_them():
     assert len(search.search("q")) == 4
     assert q.requests[0]["topK"] == 10 and "filter" in q.requests[0]
     assert len(search.trace[0]["rerank"]) == 10
-    assert set(CONFIGS) == {"baseline", "filtered", "improved", "improved-k10", "improved-policy"}
+    assert set(CONFIGS) == {"baseline", "filtered", "improved", "improved-k10", "improved-policy", "hybrid"}
 
 
 # --- X1 to X5: one place kept for the landlord's policy ------------------------------------

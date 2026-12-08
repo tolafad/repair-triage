@@ -43,6 +43,20 @@ class VectorIndex:
     def __init__(self, client, bucket: str, index: str, page_size: int = 1000):
         self.client, self.bucket, self.index, self.page_size = client, bucket, index, page_size
 
+    def list_all(self) -> dict[str, dict]:
+        """key -> metadata for every vector in the index (the keyword half of hybrid search)."""
+        found, token = {}, None
+        while True:
+            kw = {"vectorBucketName": self.bucket, "indexName": self.index,
+                  "maxResults": self.page_size, "returnMetadata": True}
+            if token:
+                kw["nextToken"] = token
+            page = self.client.list_vectors(**kw)
+            found.update({v["key"]: v.get("metadata", {}) for v in page.get("vectors", [])})
+            token = page.get("nextToken")
+            if not token:
+                return found
+
     def list_document(self, doc_id: str) -> dict[str, dict]:
         """key -> metadata for every vector of one document."""
         prefix, found, token = f"{doc_id}#", {}, None
