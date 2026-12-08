@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 from app.bedrock import Bedrock, CallLog, schema_for
 from app.extraction import load_prompt, wrap_report
 from app.kb import PolicySearch
+from app.tracing import tracer
 
 PROMPT_VERSION = "agent_v2"
 MAX_TURNS = 6          # tool rounds before submit_summary is forced
@@ -162,7 +163,10 @@ def write_summary(bedrock: Bedrock, log: CallLog, search: PolicySearch, property
                         calls.append({"turn": turn, "tool": name, "query": query,
                                       "passages": [p.id for p in found]})
             elif name == "get_property_history":
-                text = json.dumps({k: property_record.get(k) for k in ("home", "household", "repairs")}, indent=1)
+                with tracer().span("tool:get_property_history", "tool") as span:   # R4: counts only
+                    text = json.dumps({k: property_record.get(k) for k in ("home", "household", "repairs")}, indent=1)
+                    span.end({"household_members": len(property_record.get("household") or []),
+                              "past_repairs": len(property_record.get("repairs") or [])})
                 calls.append({"turn": turn, "tool": name})
             else:
                 text = f"Unknown tool '{name}'."

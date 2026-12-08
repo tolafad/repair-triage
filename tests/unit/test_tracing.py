@@ -268,6 +268,14 @@ def test_q14_no_model_call_without_a_prompt_version():
     assert missing == []
 
 
+def test_q15_property_history_tool_has_its_own_span_with_counts_only(traced):
+    run(LEAK, tool_call("get_property_history", {}), SUMMARY, text=TENANT)
+    done = [b for b in runs(traced) if b.get("name") == "tool:get_property_history" and b.get("outputs")]
+    assert done and done[0]["run_type"] == "tool"
+    assert set(done[0]["outputs"]) == {"household_members", "past_repairs"}
+    assert all(isinstance(v, int) for v in done[0]["outputs"].values())
+
+
 # --- Q9: request IDs -----------------------------------------------------------------------------------
 
 
