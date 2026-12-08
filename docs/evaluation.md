@@ -113,7 +113,7 @@ Possible fix, not made so that the evaluation measures the pipeline as built: ma
 $env:AWS_PROFILE = "personal"
 uv run python tools/eval.py --config all             # about $0.72; versions the policy (always put back)
 uv run python tools/check_retrieval.py --out evidence/36-retrieval-smoke.json
-uv run python tools/triage_local.py --all             # 32 triage cases, about $0.77
+uv run python tools/triage_local.py --all             # 34 triage cases, about $0.85
 ```
 
 ---

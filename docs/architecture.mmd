@@ -2,12 +2,12 @@
 flowchart TB
   user["Repairs officer<br/>(browser)"]
 
-  subgraph AWS["AWS account · eu-west-2 (London) · 3 CloudFormation stacks (kb, guardrail, app) · all tagged project=gde-project2"]
+  subgraph AWS["AWS account · eu-west-2 (London) · 3 CloudFormation stacks (vectors, guardrail, app) · tagged project=gde-final"]
 
     subgraph NET["Default VPC · public subnet"]
       sg{{"Security group<br/>in: port 80 from my IP only<br/>out: HTTPS 443 only · no SSH"}}
-      subgraph EC2["EC2 t3.small · Docker (gunicorn) · IAM instance role, no keys · LangGraph workflow, LangSmith off"]
-        ui["Flask web app<br/>sign-in · new report · case page<br/>review queue · approve / override"]
+      subgraph EC2["EC2 t3.small · Docker (gunicorn) · IAM instance role, no keys · LangGraph workflow"]
+        ui["Flask web app · per-user sign-in<br/>new report · case page · review queue<br/>Documents · Assistant · Settings"]
         val["1 · Validation (code)<br/>file type by content, 5 MB, 3 photos,<br/>text length, property exists"]
         guard["2 · Prompt-attack check<br/>(detect and flag)"]
         ext["3 · Extraction + scope gate<br/>Haiku 4.5, forced tool → schema<br/>'not a repair' stops here"]
@@ -15,6 +15,10 @@ flowchart TB
         rules["5 · Priority + deadline rules (code)<br/>RHP-1..15 · Awaab's Law Phase 1/2 by date<br/>working days, bank holidays"]
         agent["6 · Agent ⇄ tools<br/>search_policy · get_property_history<br/>submit_summary · max 3 searches"]
         chk["7 · Output checks (code)<br/>priority, dates, timescales = rules<br/>citations ⊆ retrieved · grounding score"]
+        ing["Ingestion (PDF, DOCX)<br/>extract · label · chunk by heading<br/>embed only changed chunks"]
+        asst["Policy assistant<br/>rewrite follow-up · context budget<br/>summaries · preferences"]
+        ret["Retrieval<br/>top 20 · phase and status filter<br/>Haiku rerank to 4"]
+        disk[("Instance disk · SQLite and files<br/>users · documents · embedding cache<br/>assistant memory")]
         ui --> val --> guard --> ext --> vis --> rules --> agent --> chk --> ui
       end
     end
@@ -22,7 +26,7 @@ flowchart TB
     subgraph AI["Amazon Bedrock"]
       llm["Claude Haiku 4.5<br/>EU cross-region inference profile"]
       gr["Guardrail<br/>prompt attack (LOW) · contextual grounding"]
-      kb["Knowledge Base<br/>Titan Text Embeddings V2"]
+      emb["Titan Text Embeddings V2"]
     end
 
     subgraph APPDATA["App data"]
@@ -30,18 +34,16 @@ flowchart TB
       ddb["DynamoDB cases table<br/>one item per case · status index<br/>conditional decision write"]
     end
 
-    subgraph KBDATA["Knowledge Base data"]
-      docs["S3 docs bucket<br/>Riverside policy (per section)<br/>3 GOV.UK Awaab's Law PDFs"]
-      vec["S3 Vectors index"]
-    end
+    vec["S3 Vectors index<br/>chunks with labels, status, phase"]
 
     subgraph OPS["Operations and secrets"]
-      ssm["SSM Parameter Store<br/>KB ID · Guardrail ID/version · image<br/>password + session key (SecureString)"]
-      cw["CloudWatch Logs<br/>/gde-project2/app · 14 days"]
+      ssm["SSM Parameter Store<br/>vector index · Guardrail ID/version · image<br/>session key + LangSmith key (SecureString)"]
+      cw["CloudWatch Logs<br/>/gde-final/app · 14 days"]
       ecr["ECR<br/>app image (scan on push)"]
     end
   end
 
+  ls["LangSmith EU<br/>traces, identifiers masked"]
   bud["AWS Budgets + Cost Anomaly Detection<br/>(billing)"]
 
   user -- "HTTP" --> sg --> ui
@@ -50,9 +52,19 @@ flowchart TB
   agent -.-> llm
   guard -.-> gr
   chk -. "grounding score" .-> gr
-  agent -- "search_policy" --> kb
-  kb --> vec
-  docs -- "ingestion" --> kb
+  agent -- "search_policy" --> ret
+  ui --> asst --> ret
+  ui --> ing --> vec
+  ret --> vec
+  ret -.-> llm
+  ret -.-> emb
+  ing -.-> emb
+  ing -. "labels" .-> llm
+  asst -.-> llm
+  ing --> disk
+  asst --> disk
+  ui --> disk
+  EC2 -. "traces" .-> ls
   ui -- "photos" --> up
   chk -- "case, decision, full trace" --> ddb
   ui -. "logs" .-> cw
@@ -64,5 +76,5 @@ flowchart TB
   classDef model fill:#fff4e5,stroke:#b26a00,color:#4a2c00
   classDef store fill:#e8eef9,stroke:#2f5aa8,color:#14284d
   class val,rules,chk code
-  class ext,vis,agent,guard model
-  class docs,vec,ddb,up,kb store
+  class ext,vis,agent,guard,asst model
+  class vec,ddb,up,disk store
