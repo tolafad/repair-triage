@@ -67,6 +67,7 @@ All four use the same index (S3 Vectors, Titan V2), the same answer prompt and 4
 | Version | Failure | Change | Effect |
 |---|---|---|---|
 | assistant_v1 → v2 | N7 failed in all three configurations: asked on 7 Dec whether excess cold is covered "now", the answer was "not yet, from 30 November 2026", with the right passages kept. The phase filter knew the date; the model was never told it | The system prompt ends with today's UK date | Full re-run: N7 passes in all three; turns passed +1 each (16 → 17, 21 → 22, 20 → 21); nothing else changed; cost unchanged |
+| extraction_v2 → v3 (8 Dec) | On AWS, "he has asthma" was recorded as a symptom and a mould case became P1 instead of P2 (test plan T9; reproduced as V1) | A condition on its own is not a symptom; an age is not guessed from "son" or "child" | V1 P1 → P2; V2 and N3 (real symptoms) stay P1; all triage cases 34/34 (`evidence/59`), $0.025 a case |
 
 ### One poor result explained from its trace (R4)
 
@@ -102,6 +103,7 @@ Possible fix, not made so that the evaluation measures the pipeline as built: ma
 - **30 cases, written by the builder,** on 4 documents. They test the behaviours the brief names; they are not a sample of real officers' questions.
 - **One run per prompt version,** at temperature 0. Rerank order varied slightly between the two runs (improved MRR 0.934, then 0.974) with the same pass/fail results.
 - **Patterns, not judgement:** an answer can contain the right phrase and still be poorly worded. Failures were read by hand; passes were spot-checked, not all read.
+- **Summaries can misstate the rule while the priority is right** (seen 8 Dec in V2 and N3, test plan section V): citations are checked for existence, not meaning.
 - **Policy exclusions vs guidance (M1):** the assistant doesn't weigh "this policy does not cover X" against guidance that does.
 - **Tracing masks identifiers only.** The rest of the text is sent: the tenant's report (including any health details), officers' questions, household ages and past repairs, passages and answers. A bare name with no cue is not masked either (test plan Q4).
 

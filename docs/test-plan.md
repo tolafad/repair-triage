@@ -465,10 +465,14 @@ Run-once cases, all predicted to pass: U1 the answer changes to 3 working days a
 
 | ID | Input (RH-10482, Mon 9 Nov 10:00, `mould-bedroom.png`) | Expected | Prediction on `extraction_v2` | Actual on `extraction_v2` | Actual after the fix |
 |---|---|---|---|---|---|
-| V1 | "There is black mould spreading on the wall in my son's bedroom and he has asthma." | **P2**, investigate by 23 Nov | **Fails:** P1, as on AWS | **Failed, as predicted** (8 Dec, `evidence/58-v1-v2-before/`): P1; `symptoms_stated: ['asthma']` | |
-| V2 | "...my son's bedroom and he has been coughing at night since it appeared." | **P1**, make safe by 10 Nov 10:00 | Passes | Passed, as predicted: P1; `symptoms_stated: ['coughing at night']`, but also `under_5` with no age in the text | |
+| V1 | "There is black mould spreading on the wall in my son's bedroom and he has asthma." | **P2**, investigate by 23 Nov | **Fails:** P1, as on AWS | **Failed, as predicted** (8 Dec, `evidence/58-v1-v2-before/`): P1; `symptoms_stated: ['asthma']` | Passed: **P2**, investigate by 23 Nov; `vulnerabilities_stated: ['respiratory']`, `symptoms_stated: []` |
+| V2 | "...my son's bedroom and he has been coughing at night since it appeared." | **P1**, make safe by 10 Nov 10:00 | Passes | Passed, as predicted: P1; `symptoms_stated: ['coughing at night']`, but also `under_5` with no age in the text | Passed: P1; `symptoms_stated: ['coughing at night']`; no guessed age (`vulnerabilities_stated: []`, the child comes from the household record) |
 
 **Fix (`extraction_v3`, 8 Dec):** a health condition on its own is not a symptom, and an age is not guessed from "son" or "child"; the two field descriptions say the same. `extraction_v2.md` is kept. **Prediction for the full re-run (34 cases, written before it):** 34/34. V1 becomes P2; V2 and N3 stay P1. The risk is a real symptom no longer being recorded (V2, N3), or a case that relied on a guessed age. About $0.82.
+
+**Full re-run on `extraction_v3`** (8 Dec, `evidence/59-full-run-extraction-v3/`): **34/34 passed, as predicted**, $0.85 (predicted $0.82). N3 still P1 (`symptoms_stated: ['asthma worse, inhaler every night']`).
+
+**Seen while reading the output, not graded and not fixed:** two summaries state the rule wrongly although the priority is right. V2 says RHP-6 makes mould where a vulnerable person sleeps a P1 (it is P2; P1 comes from the symptoms). N3 says P1 needs symptoms "and uncontrolled water ingress or structural failure", which no rule says. The output checks verify that a citation was retrieved and that no unproduced priority, date or timescale appears, not that the reasoning matches the cited rule.
 
 ## Prompt changes log
 
