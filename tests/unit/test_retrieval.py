@@ -7,7 +7,7 @@ from botocore.exceptions import ClientError
 from app.bedrock import Bedrock, BedrockRequestRejected, CallLog
 from app.ingest.embed import TitanEmbedder
 from app.ingest.index import VectorIndex
-from app.retrieval import (BASELINE, CONFIGS, IMPROVED, IMPROVED_K10, RERANK_TOOL, DocumentSearch, Reranker, phase_filter,
+from app.retrieval import (BASELINE, CONFIGS, FILTERED, IMPROVED, IMPROVED_K10, RERANK_TOOL, DocumentSearch, Reranker, phase_filter,
                            source_name)
 from tests.unit.fakes import FakeTitan, ScriptedClient, tool_call
 
@@ -184,6 +184,18 @@ def test_o10_baseline_no_filter_no_rerank():
     assert len(found) == 4 and search.trace[0]["config"] == "baseline"
 
 
+def test_o14_filtered_has_the_phase_filter_but_no_rerank():
+    """R1: rerank off with everything else as "improved", so the two differ only by rerank."""
+    client = ScriptedClient()
+    search, q, log, _ = make_search(items(), config=FILTERED, client=client)
+    found = search.search("q")
+    assert q.requests[0]["filter"] == search.trace[0]["filter"] is not None
+    assert q.requests[0]["topK"] == 4
+    assert client.requests == [] and log.calls == []
+    assert len(found) == 4 and search.trace[0]["config"] == "filtered"
+    assert search.trace[0]["rerank"] is None and search.trace[0]["fallback"] is None
+
+
 def test_o11_archived_document_never_returned():
     docs = [("old#0", meta(0, status="archived")), ("new#0", meta(1))]
     search, _, _, _ = make_search(docs, scores([0.9]))
@@ -201,4 +213,4 @@ def test_improved_k10_retrieves_10_and_reranks_them():
     assert len(search.search("q")) == 4
     assert q.requests[0]["topK"] == 10 and "filter" in q.requests[0]
     assert len(search.trace[0]["rerank"]) == 10
-    assert set(CONFIGS) == {"baseline", "improved", "improved-k10"}
+    assert set(CONFIGS) == {"baseline", "filtered", "improved", "improved-k10"}

@@ -138,7 +138,7 @@ def main():
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--pause", type=float, default=2.0, help="seconds between cases (default 2)")
     parser.add_argument("--no-guard", action="store_true", help="run without the Bedrock Guardrail")
-    parser.add_argument("--retrieval", choices=["kb", "baseline", "improved", "improved-k10"], default=config.RETRIEVAL,
+    parser.add_argument("--retrieval", choices=["kb", "baseline", "filtered", "improved", "improved-k10"], default=config.RETRIEVAL,
                         help="kb = Project 2 Knowledge Base; baseline/improved = our index (F12, test plan O13)")
     args = parser.parse_args()
 

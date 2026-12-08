@@ -2,6 +2,7 @@
 
     $env:AWS_PROFILE = "personal"
     uv run python tools/eval.py --config baseline
+    uv run python tools/eval.py --config filtered            # phase filter, no rerank
     uv run python tools/eval.py --config improved            # also runs the run-once cases
     uv run python tools/eval.py --config improved-k10
     uv run python tools/eval.py --config all
@@ -373,7 +374,7 @@ def main():
     from app.bedrock import Bedrock
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", choices=["baseline", "improved", "improved-k10", "all"], default="improved")
+    ap.add_argument("--config", choices=["baseline", "filtered", "improved", "improved-k10", "all"], default="improved")
     ap.add_argument("--run-once-only", action="store_true")
     args = ap.parse_args()
     if not os.environ.get("AWS_PROFILE"):
@@ -392,7 +393,7 @@ def main():
     (ROOT / "runs" / "eval").mkdir(parents=True, exist_ok=True)
     bedrock = Bedrock()
 
-    names = [] if args.run_once_only else (["baseline", "improved", "improved-k10"] if args.config == "all"
+    names = [] if args.run_once_only else (["baseline", "filtered", "improved", "improved-k10"] if args.config == "all"
                                            else [args.config])
     results = []
     for name in names:
