@@ -27,11 +27,11 @@ overwritten by re-labelling (F7).
 
 | Field | Values | Multi? | Used for |
 |---|---|---|---|
-| `category` | `legislation_guidance` (government law or statutory guidance), `landlord_policy` (Riverside Homes' own rules), `procedure` (how-to for staff), `reference` (anything else) | One | Filter on the Documents page; shown with each source |
+| `category` | `legislation_guidance` (government law or statutory guidance), `landlord_policy` (Riverside Homes' own rules), `procedure` (how-to for staff), `reference` (anything else) | One | Filter on the Documents page |
 | `awaab_phase` | `phase_1` (in force 27 Oct 2025 to 29 Nov 2026), `phase_2` (from 30 Nov 2026), `all_phases`, `not_applicable` | One | **F11:** triage retrieval keeps `all_phases`, `not_applicable` and the phase in force on the report date |
-| `hazards` | `damp_mould`, `excess_cold`, `excess_heat`, `falls`, `structural_collapse`, `fire`, `electrical`, `hygiene`: the eight Phase 2 hazards, named as in the GOV.UK triage guide | Many | Filter: a damp report can be limited to documents covering damp |
-| `topics` | `scope`, `triage_categorisation`, `vulnerability`, `investigation`, `emergency_action`, `written_summary`, `making_safe`, `alternative_accommodation`, `timescales`, `communication`, `tenant_responsibilities`, `records`, `enforcement_defence` | Many | Filter for the assistant page ("timescales" questions); shown as tags |
-| `repair_categories` | The triage `Category` list as is: `damp_mould`, `leak`, `electrical`, `heating_hot_water`, `security`, `structural`, `gas`, `plumbing_other`, `pests`, `fencing_garden`, `communal`, `other` | Many | Links a document to the triage category of a report |
+| `hazards` | `damp_mould`, `excess_cold`, `excess_heat`, `falls`, `structural_collapse`, `fire`, `electrical`, `hygiene`: the eight Phase 2 hazards, named as in the GOV.UK triage guide | Many | Recorded and shown on the Documents page; a person can correct it. **Not used to filter retrieval** |
+| `topics` | `scope`, `triage_categorisation`, `vulnerability`, `investigation`, `emergency_action`, `written_summary`, `making_safe`, `alternative_accommodation`, `timescales`, `communication`, `tenant_responsibilities`, `records`, `enforcement_defence` | Many | Recorded and shown on the document's page. **Not used to filter retrieval** |
+| `repair_categories` | The triage `Category` list as is: `damp_mould`, `leak`, `electrical`, `heating_hot_water`, `security`, `structural`, `gas`, `plumbing_other`, `pests`, `fencing_garden`, `communal`, `other` | Many | Recorded and shown on the document's page; uses the triage category names. **Not used to filter retrieval** |
 
 Code checks every value is in its list; an unknown value is dropped and recorded in the
 document's processing log, never stored.
@@ -48,7 +48,7 @@ document's processing log, never stored.
 ## 4. Decisions (Tola, 28 Nov)
 
 1. **Labels are document-level only.** One Haiku call per document; chunks inherit their
-   document's labels. Known effect: a `damp_mould` filter keeps the whole hazards triage
+   document's labels. Known effect (if retrieval filtered by hazard, which it does not): a `damp_mould` filter would keep the whole hazards triage
    guide, because it covers all eight hazards. Per-chunk hazards from the heading path were
    considered and not taken (they would only work for that one guide's layout); reranking
    (F2) is what picks the right section within a document.

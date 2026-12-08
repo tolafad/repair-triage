@@ -5,7 +5,7 @@
 
 Five questions with the document(s) that should be in the final 4 (written 29 Nov before
 the first run). A question passes when any kept passage comes from an expected document.
-The full evaluation (20+ cases, R5) comes later; this only checks the wiring and filters.
+This only checks the wiring and filters; the full evaluation is tools/eval.py.
 """
 import argparse
 import json

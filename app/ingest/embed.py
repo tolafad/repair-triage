@@ -61,7 +61,7 @@ class TitanEmbedder:
 
 
 class EmbeddingCache:
-    """Key -> vector, in SQLite. Local runs keep it in runs/; the AWS store comes with deployment."""
+    """Key -> vector, in SQLite. Kept in runs/ locally and on the instance's disk when deployed."""
     def __init__(self, path: Path | str):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(path), check_same_thread=False)  # used by the worker thread

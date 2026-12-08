@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 8 Dec | No AWS, no model calls | **453 passed** | Run `uv run python -m pytest -q` |
+| Unit tests | 8 Dec | No AWS, no model calls | **457 passed** | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -491,3 +491,11 @@ Run-once cases, all predicted to pass: U1 the answer changes to 3 working days a
 ## Prompt changes log
 
 Each prompt version re-runs **all** of sections A–C (a fix that breaks another case is still a failure; lesson from the Bedrock Flows exercise). Recorded in `docs/evaluation.md`: version, what changed, why, pass count before/after, cost per case before/after.
+
+## W. Category filter on the Documents page (written 8 Dec, before the code ran)
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| W1 | No filter, and `?category=landlord_policy` | The policy is listed | Pass | PASS on 8 Dec: `test_w_category_filter` (first run) |
+| W2 | `?category=procedure` | The policy is not listed | Pass | PASS on 8 Dec: `test_w_category_filter` (first run) |
+| W3 | An unknown category in the address | Ignored: every document listed | Pass | PASS on 8 Dec: `test_w_category_filter` (first run) |

@@ -69,7 +69,12 @@ def register_document_routes(app, service, worker, login_required, role_required
     @login_required
     def documents():
         docs = service.registry.all()
-        return render_template("documents.html",
+        category = request.args.get("category", "")
+        if category not in SINGLE["category"]:
+            category = ""   # anything else shows every document
+        if category:
+            docs = [d for d in docs if d.labels.category == category]
+        return render_template("documents.html", category=category, categories=SINGLE["category"],
                                active=[d for d in docs if d.status != "archived"],
                                archived=[d for d in docs if d.status == "archived"],
                                can_edit=g.user.role == "editor")

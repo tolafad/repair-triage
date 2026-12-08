@@ -289,3 +289,19 @@ def test_n10_confirmation_box_is_required(make):
     upload(c, policy())
     page = c.get("/documents/riverside-policy").get_data(as_text=True)
     assert 'name="confirm" autocomplete="off" required' in page
+
+
+# --- W1 to W3: the category filter --------------------------------------------------------
+
+
+@pytest.mark.parametrize("query, shown", [
+    ("", True),
+    ("?category=landlord_policy", True),
+    ("?category=procedure", False),
+    ("?category=nonsense", True),
+])
+def test_w_category_filter(make, query, shown):
+    app, world = make()
+    world.service.upload(policy(), "policy.docx", "ed")
+    page = signed_in(app, "olly").get("/documents" + query).get_data(as_text=True)
+    assert ("/documents/riverside-policy" in page) is shown

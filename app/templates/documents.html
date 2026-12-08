@@ -39,8 +39,12 @@
 </table></div>
 {% endmacro %}
 
+<p>Show category:
+  {% if category %}<a href="{{ url_for('documents') }}">all</a>{% else %}<strong>all</strong>{% endif %}
+  {% for c in categories %} · {% if c == category %}<strong>{{ c }}</strong>{% else %}<a href="{{ url_for('documents', category=c) }}">{{ c }}</a>{% endif %}{% endfor %}</p>
+
 <h2>Active documents</h2>
-{% if active %}{{ table(active) }}{% else %}<p class="muted">No documents yet.</p>{% endif %}
+{% if active %}{{ table(active) }}{% else %}<p class="muted">{{ 'No active documents in this category.' if category else 'No documents yet.' }}</p>{% endif %}
 
 {% if archived %}
 <h2>Archived documents</h2>

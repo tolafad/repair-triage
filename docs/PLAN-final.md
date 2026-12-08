@@ -105,7 +105,7 @@ The 32 triage cases from Project 2 stay as a regression run.
 | Mon 7 | Demo (5 to 8 minutes), self-review against the reviewer's standard |
 | Tue 8, Wed 9 | Buffer, then submit |
 
-## 6. Cost (to be measured)
+## 6. Cost (estimates before the build; measured figures are in `cost-estimate.md`)
 
 - **Embeddings:** Titan V2 for about 80,000 words, well under one cent per full re-ingest; unchanged chunks are never re-embedded.
 - **Rerank:** one Haiku call per question, about $0.005.
@@ -154,3 +154,7 @@ The 32 triage cases from Project 2 stay as a regression run.
 | 8 Dec | **No grounding score for assistant answers** (section 4 listed it under source support) | It was not built. Source support is measured by checking that every citation is a retrieved passage, and by the expected-source and required-fact checks. Project 2 found grounding scores too erratic to act on (D17 update). So a citation is checked for existence, not for whether it supports the sentence (`docs/evaluation.md`, limitations) |
 | 8 Dec | **The brief's "tags" are the label fields `hazards`, `topics` and `repair_categories`** (F7, section 1) | There is no single field called `tags`; each list has its own fixed vocabulary (`docs/labels.md`) |
 | 8 Dec | **The 29 Nov "pending until the deploy" row is closed** | The app was deployed on 7 Dec with `gde-final` names; what is stored where is in the 29 Nov deployment row (test plan T6 to T15) |
+| 8 Dec | **Retrieval is filtered by two things only: status and Awaab's Law phase** (F7, F11). `category` filters the Documents page (added 8 Dec); `hazards`, `topics` and `repair_categories` are recorded, shown and correctable but filter nothing | `docs/labels.md` had promised more filters than were built. Hazard or topic filters on retrieval could hide a relevant passage when a label is missing, and no evaluation case has shown a need |
+| 8 Dec | **Evaluation results are saved to `evidence/` only, not to LangSmith experiments** (F12) | The runner's own JSON and summary files give the comparison; the upload was not built |
+| 8 Dec | **Hybrid search was not built** (F14, a stretch goal) | The evaluation did not show a keyword-matching weakness: `improved` kept the expected source in 19 of 19 |
+| 8 Dec | **Two demo users on the deployment, not three** (F5): one editor, one officer | Two are enough to show roles and user isolation |
