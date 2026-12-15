@@ -38,13 +38,25 @@ class TracingConfigError(RuntimeError):
 
 # --- masking (F3) -------------------------------------------------------------------------------
 
-_NAME = r"[A-Z][a-z'\-]+(?:\s+[A-Z][a-z'\-]+){0,2}"
+# A name is up to three capitalised words. A word may hold capitals, hyphens and apostrophes, straight
+# or curly (Word turns ' into the curly one): McDonald, O'Brien, O\u2019Neill, Al-Hassan, Fitz-Gerald;
+# lowercase particles (de, van, ...) may come first. Test plan AO1.
+_WORD = r"(?:(?:de|del|della|di|da|van|von|der|den|ter|le|la|el|al|bin|ibn)\s+)*[A-Z][A-Za-z'\u2019\-]+"
+_NAME = rf"{_WORD}(?:\s+{_WORD}){{0,2}}"
+_TITLES = "Mr|Mrs|Ms|Miss|Mx|Dr|MR|MRS|MS|MISS|MX|DR"
 PATTERNS = [
+    # Secrets first (R4: protect secrets in logs): keys, tokens, passwords, private-key headers (test plan AO2).
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "[SECRET]"),
+    (re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"), "[SECRET]"),
+    (re.compile(r"\blsv2_[A-Za-z0-9_]+"), "[SECRET]"),
+    (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), "[SECRET]"),
+    (re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{20,}", re.I), "Bearer [SECRET]"),
+    (re.compile(r"\b(password|passwd|pwd|secret|api[_-]?key|token)(\s*[=:]\s*)\S+", re.I), r"\1\2[SECRET]"),
     (re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+"), "[EMAIL]"),
     (re.compile(r"\bRH-?\d{3,6}\b", re.I), "[PROPERTY]"),
     (re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b", re.I), "[POSTCODE]"),
     (re.compile(r"(?<!\w)(?:\+44\s?|0)\d(?:[\s\-]?\d){8,9}\b"), "[PHONE]"),   # separators only between digits
-    (re.compile(rf"\b(Mr|Mrs|Ms|Miss|Mx|Dr)\.?\s+{_NAME}"), r"\1 [NAME]"),
+    (re.compile(rf"\b({_TITLES})\.?\s+{_NAME}"), r"\1 [NAME]"),
     (re.compile(rf"\b((?:[Mm]y name is|[Mm]y name's|I'm|I am|[Tt]his is|[Ss]igned)\s+){_NAME}"), r"\1[NAME]"),
 ]
 

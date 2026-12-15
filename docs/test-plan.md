@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 15 Dec | No AWS, no model calls | **519 passed** (472 on 8 Dec; 47 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD, 6 in AE, 3 in AG, 9 in AJ, 5 in AL) | Run `uv run python -m pytest -q` |
+| Unit tests | 15 Dec | No AWS, no model calls | **534 passed** (472 on 8 Dec; 62 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD, 6 in AE, 3 in AG, 9 in AJ, 5 in AL, 15 in AO) | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -739,4 +739,33 @@ The assistant's history no longer carries citation markers (AL1), so the follow-
 | ID | Case | Expected | Prediction | Actual |
 |---|---|---|---|---|
 | AN1 | `eval.py --config improved-policy`, 23 turns | Same as 8 Dec: **22/23**, only M1 failing; retrieval 19/19; facts 19/19; citations valid 23/23; wrong-phase 0; cost about $0.25; p50 near 3 s | The follow-up turns (F1 to F4) pass as before; the history change only removes markers. The risk is a follow-up answer that changes wording enough to miss a required fact | Run 15 Dec, account 365880543401 (`evidence/69-eval-rerun-15dec/`), $0.2542: **22/23, M1 the only failure: prediction right.** Every measure equals 8 Dec: retrieval 19/19, reciprocal rank 0.974, facts 19/19, forbidden text absent 7/8, "not covered" flagged 2/4, rewrite 4/4, citations valid 23/23, wrong-phase 0, p50 3.1 s (3.0), p95 3.9 s, $0.0111 per answer. **All 23 turns have the same pass or fail result as 8 Dec.** Below the summary: 17 of 23 answers are word for word the same and the kept passages differ in 4 turns (N7, F1, F2, F4), while the expected source is still kept in all 19. N7 is a first question with no history, so at least part of that difference is **run-to-run variation in the rerank** at temperature 0, not the history change; for F1 and F2 the two causes cannot be told apart (the rewrite sees the new history format). One run each, as before. The four follow-up answers read the same in substance (F1: P1 emergency for a child under 5 with symptoms; F3: P3 in July) |
+
+## AO. Observability review: masking gaps (15 Dec, predictions written before any test or fix)
+
+Found by running `mask_text` over adversarial text while reviewing `app/tracing.py` against R4 ("protect secrets and sensitive data in logs"). The name pattern only allowed a capital at the start of a word, so any surname with a capital inside, a hyphen or a curly apostrophe (Word turns `'` into `’`) was half-masked or not masked at all. Secrets were never part of the masking.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| AO1 | Names after a title or a cue: `Mr McDonald`, `Mrs O’Brien`, `Mrs. O'Brien-Smith`, `Dr. Al-Hassan`, `Mr Fitz-Gerald`, `My name is Siobhan O’Neill`, `Ms de Souza`, `MRS JONES` | The whole name replaced: `Mr [NAME]`, `My name is [NAME]` and so on; no fragment of the surname left | **FAIL before the fix** for all eight (fragments such as `Donald`, `Brien-Smith`, `Hassan`, `O’Neill` remained, or the name was untouched) | Run 15 Dec: **FAIL before, as predicted** (all 8). **PASS after**: a word may now hold capitals, hyphens and straight or curly apostrophes, lowercase particles (`de`, `van` ...) may come first, and the all-capitals titles are matched. Prediction right |
+| AO2 | Secrets in text: an AWS access key (`AKIA...`), a LangSmith key (`lsv2_...`), an `sk-...` key, `password=...`, a `Bearer` token, a private-key header | Replaced by `[SECRET]` (for `password=x`: `password=[SECRET]`) | **FAIL before the fix** (all pass through) | Run 15 Dec: **FAIL before, as predicted** (all 6). **PASS after**: AWS keys (`AKIA`/`ASIA`), `lsv2_`, `sk-`, `Bearer` tokens, `password`/`secret`/`api_key`/`token` assignments and private-key headers. Prediction right |
+| AO3 | The Q4 report and ordinary policy text (rule outputs, passages, `P1`, `10 working days`, `RHP-8`) | Q4 still masked as before; policy text and rule outputs unchanged; no new false positives on the 4 documents' text | Pass before and after | Run 15 Dec: **PASS** (the unit test). Checked on the real documents: masking their whole text gives **exactly the same output before and after the change** (the GOV.UK guidance and the policy). **Existing false positives, not new:** the cue `This is` masks the next capitalised word, so a passage reading "This is Phase 1 ..." appears in a trace as "This is [NAME] 1", and a letter's "Dear Mr [Name]" is masked; traces of passages are slightly altered. Not changed: dropping the cue would leak a tenant who writes "this is Sarah Jones" |
+
+**Stated, not changed:** street addresses, dates of birth, National Insurance numbers and bank details are still **not** masked (F3 lists what is: email addresses, property references, postcodes, phone numbers and names after a title or a cue). A name with no title or cue is not masked either.
+
+## AP. R4 (observability) checked against the brief, clause by clause (15 Dec)
+
+| Brief clause | Where it is met | Evidence | Status |
+|---|---|---|---|
+| Trace retrieval and reranking | A `search` span per search with the whole record: query, filter, 20 retrieved with scores, rerank scores, fallback, the 4 kept with headings, timings per stage, query embedding tokens and cost (since 15 Dec) | Q7, Q12, O12, AE6; `evidence/52`, `53`, `42` | Met |
+| Trace context construction | The `assistant` span's outputs carry `context`: tokens, passages and turns dropped, turns included, summary used. **It is not a span of its own** | Q8, `evidence/53` | Met, as part of the assistant span |
+| Trace model calls | An `llm` span per Bedrock call: purpose, prompt, tokens, cost, latency, attempts, prompt version, model name | Q7, Q14 | Met |
+| Trace tool execution | A `tool:get_property_history` span (run type `tool`) | Q15 | Met |
+| Request IDs | A new ID per request, in the `X-Request-ID` response header, the JSON log line and every span's metadata; an incoming header is not trusted | Q9, `evidence/55` | Met |
+| Selected sources, prompt and model versions | The 4 kept passages (key, heading); `prompt_version` and `ls_model_name` on each model span | Q14 | Met |
+| Timings, token usage, estimated cost | Per stage in milliseconds; tokens and cost on every call; per-case and per-answer totals (query embedding is not in the totals: about $0.0000004) | Q7, `cost-estimate.md` | Met |
+| Errors and fallbacks | An error ends its span as an error; fallbacks are recorded as `fallback`, `rewrite_fallback`, `summary_fallback`; network timeouts now count as fallbacks (AJ) | Q10, O5, X1, AJ | Met |
+| Protect secrets and sensitive data in logs | Identifiers masked on the client before sending (email, property reference, postcode, phone, names after a title or cue, photos as size only); **secrets masked since 15 Dec** (AO2); the LangSmith key only in SSM; log lines carry no question, answer or report text; the EU endpoint is fixed and other switches refused | Q2 to Q6, Q11, AO; `evidence/40`, `41` | Met, with stated limits: street addresses, dates of birth, National Insurance numbers, bank details and bare names are not masked (F3) |
+| Use a trace to explain one failed or poor result | Improved Q2 kept an example letter (Phase 2 guidance p.35) as S2: the trace shows the retrieved scores, the rerank scores and the 4 kept | Q12, `evidence/42-q12-poor-result-trace.txt` | Met |
+
+**Not seen live after today's changes:** the masking change (AO) and the new search fields were not viewed in LangSmith EU again; the live traces (`evidence/40`, `41`, `51` to `53`) were taken before them.
 

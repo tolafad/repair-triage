@@ -334,3 +334,42 @@ def test_q11_phone_mask_keeps_the_following_space():
     # Seen live in evidence/40: "call me on [PHONE]or [EMAIL]" (the pattern took the space).
     assert mask_text("call me on 07700 900123 or email") == "call me on [PHONE] or email"
     assert mask_text("ring 07700-900-123.") == "ring [PHONE]."
+
+
+# --- AO: masking gaps found in the 15 Dec review (docs/test-plan.md section AO) --------------------------
+
+
+@pytest.mark.parametrize("text, expected, gone", [
+    ("Mr McDonald reports damp", "Mr [NAME] reports damp", "Donald"),
+    ("Mrs O\u2019Brien called", "Mrs [NAME] called", "Brien"),
+    ("Mrs. O'Brien-Smith called", "Mrs [NAME] called", "Smith"),
+    ("Dr. Al-Hassan visited", "Dr [NAME] visited", "Hassan"),
+    ("Mr Fitz-Gerald is the tenant", "Mr [NAME] is the tenant", "Gerald"),
+    ("My name is Siobhan O\u2019Neill", "My name is [NAME]", "Neill"),
+    ("Ms de Souza called", "Ms [NAME] called", "Souza"),
+    ("MRS JONES called", "MRS [NAME] called", "JONES"),
+])
+def test_ao1_surnames_with_capitals_hyphens_curly_apostrophes_and_particles_are_masked(text, expected, gone):
+    masked = mask_text(text)
+    assert gone not in masked
+    assert masked.replace(".", "") == expected.replace(".", "")
+
+
+@pytest.mark.parametrize("text, secret", [
+    ("key AKIAIOSFODNN7EXAMPLE used", "AKIAIOSFODNN7EXAMPLE"),
+    ("lsv2_pt_abcdef1234567890_abcdef12 in the log", "lsv2_pt_abcdef1234567890_abcdef12"),
+    ("sk-ant-api03-abcdefgh1234 pasted", "sk-ant-api03-abcdefgh1234"),
+    ("password=hunter2 for the portal", "hunter2"),
+    ("Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789", "abcdefghijklmnopqrstuvwxyz0123456789"),
+    ("-----BEGIN RSA PRIVATE KEY-----", "RSA PRIVATE KEY"),
+])
+def test_ao2_secrets_are_masked(text, secret):
+    masked = mask_text(text)
+    assert secret not in masked and "[SECRET]" in masked
+
+
+def test_ao3_ordinary_text_and_the_q4_report_are_unchanged_by_the_new_patterns():
+    policy = "RHP-8: a contained leak is P3, completed within 5 working days. Phase 2 starts on 30 November 2026."
+    assert mask_text(policy) == policy
+    q4 = "My name is Sarah Jones, RH-10482, SE1 7PB, 07700 900123, sarah@example.com, black mould"
+    assert mask_text(q4) == "My name is [NAME], [PROPERTY], [POSTCODE], [PHONE], [EMAIL], black mould"
