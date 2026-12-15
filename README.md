@@ -2,6 +2,8 @@
 
 GDE AI Engineering course, final project (a continuation of Project 2) · Tola Fadahunsi · December 2026
 
+![A tenant reports black mould and a coughing three-year-old; Repair Triage answers P1 Emergency, make safe within 24 hours, citing policy RHP-6](docs/hero.svg)
+
 A staff tool for the repairs officers of a UK social landlord. A tenant's repair report (their own words, up to three photos) goes in. Out comes a triage case for a person to decide: the **priority and legal deadline**, the **hazards found in the text and photos**, a **summary that cites the policy it relies on**, the **questions to ask the tenant**, and **why a person needs to look**. The officer approves or overrides. A separate **policy assistant** answers officers' follow-up questions from the same documents.
 
 The landlord, **Riverside Homes, is fictional** and so are its tenants and homes. The law is real: Awaab's Law sets deadlines for social landlords in England (emergency hazards made safe within 24 hours, significant hazards investigated within 10 working days).
