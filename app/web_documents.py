@@ -136,7 +136,11 @@ def register_document_routes(app, service, worker, login_required, role_required
                 abort(400, f"{field}: value not in the vocabulary")
         changed = [f for f, v in wanted.items() if v != current[f]]
         for field in changed:
-            service.correct(doc_id, field, wanted[field], g.user.username)
+            result = service.correct(doc_id, field, wanted[field], g.user.username)
+            if result.outcome == "failed":  # e.g. the document is still processing: nothing was changed
+                log("document_labels_corrected", doc_id, result.outcome)
+                show(result)
+                return redirect(url_for("document", doc_id=doc_id))
         log("document_labels_corrected", doc_id, ",".join(changed) or "no change")
         flash(f"Corrected: {', '.join(changed)}." if changed else "No label changed.", "ok")
         return redirect(url_for("document", doc_id=doc_id))

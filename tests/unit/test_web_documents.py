@@ -305,3 +305,32 @@ def test_w_category_filter(make, query, shown):
     world.service.upload(policy(), "policy.docx", "ed")
     page = signed_in(app, "olly").get("/documents" + query).get_data(as_text=True)
     assert ("/documents/riverside-policy" in page) is shown
+
+
+# --- AA5, AA6: refusals while a document is processing (docs/test-plan.md section AA) ---------------
+
+
+def test_aa5_archive_while_processing_says_so_and_changes_nothing(make):
+    worker = HeldWorker()
+    app, world = make(worker)
+    c = signed_in(app, "ed")
+    upload(c, policy())  # held: the document is still "processing"
+    r = c.post("/documents/riverside-policy/archive", data={"csrf": csrf(c)})
+    page = c.get(r.headers["Location"]).get_data(as_text=True)
+    assert "still being processed" in page
+    worker.run_all()
+    assert world.registry.get("riverside-policy").status == "active"
+
+
+def test_aa6_label_correction_while_processing_is_not_reported_as_done(make):
+    worker = HeldWorker()
+    app, world = make(worker)
+    c = signed_in(app, "ed")
+    upload(c, policy())
+    r = c.post("/documents/riverside-policy/labels", data={
+        "category": "landlord_policy", "awaab_phase": "all_phases", "csrf": csrf(c)})
+    page = c.get(r.headers["Location"]).get_data(as_text=True)
+    assert "still being processed" in page and "Corrected" not in page
+    worker.run_all()
+    m = world.registry.get("riverside-policy")
+    assert m.labels.awaab_phase == "phase_1" and m.label_source.get("awaab_phase") == "llm"

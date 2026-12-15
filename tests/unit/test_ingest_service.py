@@ -277,3 +277,66 @@ def test_l14_relabel_keeps_corrections(w):
     assert r.outcome == "updated" and w.llm.calls == 2
     assert m.labels.hazards == ["damp_mould"] and m.label_source["hazards"] == "human"
     assert r.stats.embedded == 0 and len(w.titan.requests) == titan
+
+
+# --- AA: faults found in the 15 Dec review (docs/test-plan.md section AA) ---------------------------
+
+
+def _processing_replacement(w):
+    """v1 is live and a v2 replacement has started but not finished."""
+    w.service.upload(policy(), "policy.docx", "officer1")
+    started = w.service.start_replace("riverside-policy", policy(rhp6="Changed."), "policy.docx", "officer1")
+    assert started.outcome == "queued"
+
+
+@pytest.mark.parametrize("action", ["archive", "restore", "relabel"])
+def test_aa1_status_and_label_actions_refused_while_processing(w, action):
+    _processing_replacement(w)
+    before = w.registry.get("riverside-policy")
+    r = getattr(w.service, action)("riverside-policy", "officer1")
+    assert r.outcome == "failed" and "still being processed" in r.message
+    assert w.registry.get("riverside-policy") == before
+
+
+def test_aa1_correction_refused_while_processing_and_archive_survives_finish(w):
+    _processing_replacement(w)
+    r = w.service.correct("riverside-policy", "awaab_phase", "phase_2", "officer1")
+    assert r.outcome == "failed" and "still being processed" in r.message
+    assert w.service.finish("riverside-policy").outcome == "replaced"
+    assert w.registry.get("riverside-policy").status == "active"
+    assert w.service.archive("riverside-policy", "officer1").outcome == "archived"
+
+
+def _failed_replacement_of_v2(tmp_path):
+    titan = FakeTitan()
+    w = World(tmp_path, titan)
+    w.service.upload(policy(), "policy.docx", "officer1")
+    w.service.replace("riverside-policy", policy(rhp6="Second."), "policy.docx", "officer1")
+    titan.fail_after = len(titan.requests)
+    assert w.service.replace("riverside-policy", policy(rhp6="Third."), "policy.docx", "officer1").outcome == "failed"
+    titan.fail_after = None
+    return w
+
+
+def test_aa2_current_file_uploaded_after_failed_replacement_is_a_duplicate(tmp_path):
+    w = _failed_replacement_of_v2(tmp_path)
+    r = w.service.upload(policy(rhp6="Second."), "policy.docx", "officer1")
+    assert r.outcome == "duplicate" and r.doc_id == "riverside-policy" and r.version == 2
+    assert w.registry.get("riverside-policy").version == 2
+    assert [m.version for m in w.registry.history("riverside-policy")] == [1, 2]
+
+
+def test_aa3_current_file_as_replacement_after_failure_is_no_change(tmp_path):
+    w = _failed_replacement_of_v2(tmp_path)
+    r = w.service.replace("riverside-policy", policy(rhp6="Second."), "policy.docx", "officer1")
+    assert r.outcome == "unchanged" and w.registry.get("riverside-policy").version == 2
+
+
+def test_aa4_failed_first_upload_can_still_be_retried(tmp_path):
+    titan = FakeTitan()
+    titan.fail_after = 0
+    w = World(tmp_path, titan)
+    assert w.service.upload(policy(), "policy.docx", "officer1").outcome == "failed"
+    titan.fail_after = None
+    r = w.service.upload(policy(), "policy.docx", "officer1")
+    assert r.outcome == "created" and r.doc_id == "riverside-policy" and r.version == 1

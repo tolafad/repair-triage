@@ -52,6 +52,12 @@ def _title(ex: Extracted, filename: str) -> str:
     return Path(filename).stem
 
 
+def _never_worked(meta: DocumentMeta) -> bool:
+    """A failed first upload: no version was ever indexed, so the same file may be retried.
+    A failed replacement keeps the good version's chunk count, so it is not this."""
+    return meta.state == "failed" and meta.chunk_count == 0
+
+
 class DocumentService:
     def __init__(self, registry: Registry, files: FileStore, index: VectorIndex,
                  embedder: CachedEmbedder, bedrock: Bedrock):
@@ -71,6 +77,14 @@ class DocumentService:
         while self.registry.get(f"{base}-{n}") is not None:
             n += 1
         return f"{base}-{n}"
+
+    def _busy(self, doc_id: str) -> Result | None:
+        """Refuse metadata changes while a version is processing: finish() would write back
+        the status and labels it was started with and undo them (docs/test-plan.md AA1)."""
+        current = self.registry.get(doc_id)
+        if current is not None and current.state == "processing":
+            return Result("failed", doc_id, current.version, f"{doc_id} is still being processed: try again shortly.")
+        return None
 
     def _missing(self, doc_id: str) -> Result:
         return Result("failed", doc_id, None, f"No document with ID '{doc_id}'.")
@@ -112,7 +126,7 @@ class DocumentService:
     def start_upload(self, data: bytes, filename: str, user: str) -> Result:
         content_hash = hashlib.sha256(data).hexdigest()
         existing = self.registry.find_by_hash(content_hash)
-        if existing and existing.state != "failed":
+        if existing and not _never_worked(existing):
             return Result("duplicate", existing.doc_id, existing.version,
                           f"Duplicate of {existing.doc_id} v{existing.version} ('{existing.title}'): nothing changed.")
 
@@ -148,10 +162,10 @@ class DocumentService:
         if current.state == "processing":
             return Result("failed", doc_id, current.version, f"{doc_id} is still being processed: try again shortly.")
         content_hash = hashlib.sha256(data).hexdigest()
-        if content_hash == current.content_hash and current.state != "failed":
+        if content_hash == current.content_hash and not _never_worked(current):
             return Result("unchanged", doc_id, current.version, f"Same file as {doc_id} v{current.version}: no change.")
         other = self.registry.find_by_hash(content_hash)
-        if other and other.doc_id != doc_id and other.state != "failed":
+        if other and other.doc_id != doc_id and not _never_worked(other):
             return Result("duplicate", other.doc_id, other.version,
                           f"This file is already {other.doc_id} v{other.version}: {doc_id} not changed.")
         try:
@@ -216,6 +230,8 @@ class DocumentService:
         current = self.registry.get(doc_id)
         if current is None:
             return self._missing(doc_id)
+        if (busy := self._busy(doc_id)):
+            return busy
         meta = correct_label(current, field, value)  # raises ValueError outside the vocabulary
         meta = meta.model_copy(update={"processing_log": [
             *meta.processing_log, f"{_now()} {user} set {field} = {value!r}"]})
@@ -227,6 +243,8 @@ class DocumentService:
         current = self.registry.get(doc_id)
         if current is None:
             return self._missing(doc_id)
+        if (busy := self._busy(doc_id)):
+            return busy
         md = self.files.read(doc_id, current.version, "md")
         calls = CallLog()
         meta = label_document(self.bedrock, calls, current, md.decode("utf-8") if md else "")
@@ -238,6 +256,8 @@ class DocumentService:
         current = self.registry.get(doc_id)
         if current is None:
             return self._missing(doc_id)
+        if (busy := self._busy(doc_id)):
+            return busy
         meta = current.model_copy(update={"status": status, "processing_log": [
             *current.processing_log, f"{_now()} {user} set status = {status}"]})
         stats = self._resync(meta)
