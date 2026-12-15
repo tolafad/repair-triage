@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 15 Dec | No AWS, no model calls | **502 passed** (472 on 8 Dec; 30 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD, 6 in AE) | Run `uv run python -m pytest -q` |
+| Unit tests | 15 Dec | No AWS, no model calls | **505 passed** (472 on 8 Dec; 33 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD, 6 in AE, 3 in AG) | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -620,4 +620,44 @@ Found in a read-through of `app/ingest/embed.py`, `index.py` and `retrieval.py`.
 **Fix planned:** an `embedder` key (the first 16 characters of the signature) in each vector's metadata, written by `sync_document`; retry with backoff in `TitanEmbedder.embed` for the codes Bedrock already retries plus `ModelTimeoutException`; token and cost fields in the search record. Per-question cost totals still leave out the query embedding (about $0.0000004 each).
 
 **Not changed, noted:** the cache's SQLite connection and the `embedded` / `cache_hits` counters are shared between the request threads and the single background worker with no lock, so per-operation statistics can mix when two documents are processed at once; and a failure message stored on a document carries the raw AWS text, which for an access error can include the role ARN and account number.
+
+## AF. R2 and R6 checked against the brief, clause by clause (15 Dec)
+
+Brief wording from `AI_Engineering_Final_Project_Guideline.docx`, checked against the code, the tests and the saved evidence.
+
+| Brief clause | Where it is met | Evidence | Status |
+|---|---|---|---|
+| R2: at least two formats, such as PDF and DOCX | `app/ingest/extract.py` | H1 to H12, AC | Met |
+| R2: automatically extract uploaded content | Upload route, then `finish()` in a background worker | N3, `evidence/33` | Met |
+| R2: create a Markdown file and a JSON metadata file | `files.write(... "md")` and `"meta"` per version: `runs/docs/<doc_id>/v<N>/document.md`, `meta.json` | L1, `evidence/46` (on AWS) | Met |
+| R2: assign relevant labels | `labels.py`, `labels_v2` | J1 to J10, AB | Met. J10 ran on `labels_v1`; `labels_v2` is not re-run |
+| R2: split into chunks, generate embeddings, update the knowledge base | `chunk.py`, `embed.py`, `index.py` | I, K, AD, AE | Met, with the AD3 limit |
+| R2: define and validate metadata fields: document ID, title, source, category, tags, version, status, content hash | `DocumentMeta` (pydantic). **Category and the tag lists (`hazards`, `topics`, `repair_categories`) sit under `labels` in the JSON; there is no field called `tags`** | J1, J2; `labels.md` | Met, wording differs (stated in `PLAN-final.md`, 8 Dec) |
+| R2: use labels to filter retrieval | `status` and `awaab_phase` filter every search (F11). `category` filters the Documents page; `hazards`, `topics` and `repair_categories` filter nothing (stated 8 Dec) | O1 to O13, `evidence/36` | Met for two labels |
+| R2: allow label corrections | Editor-only form, `correct_label`; a correction is never overwritten | J7, J8, L7, N8, AA1 | Met |
+| R2: display processing status or errors | `state` and `error` on the list and page; "needs label review" since 15 Dec | N3, N6, AB4 | Met |
+| R6: duplicate uploads | File hash; duplicate and unchanged outcomes | L2, L5, AA2, AA3 | Met |
+| R6: document replacements | `start_replace` and `finish`; version history | L4, L6, L11, L12 | Met |
+| R6: metadata changes | `correct`, `relabel`: rewritten from the cache, 0 embedded | L7, L14 | Met |
+| R6: deletion or archiving | `archive`, `restore`, `delete` with tombstone | L8, L9, N9, N10 | Met |
+| R6: reuse unchanged embeddings, re-embed when the embedding input changes | Chunk ID = hash of the embedding input; cache keyed on model signature and input | K, AD, AE | Met. **Limit:** text inserted or deleted in a long section re-embeds the chunks after it (AD3) |
+| R6: remove or exclude obsolete chunks from current retrieval | `sync_document` deletes keys the new version no longer has; archived vectors carry `status: archived`; the filter keeps `active` | K, L4, L8, U4 | Met |
+| R6: demonstrate that replacing a document changes the answer | U1, U3 and U5: the answer changed from 5 to 3 working days and back | `docs/evaluation.md`, R8, `evidence/44-eval` | Met, run on 7 and 8 Dec |
+| R6: repeated ingestion does not create duplicates | K6; **K12 live: second run 0 written, 457 unchanged**; U2: 16 vectors before and after | `evidence/30`, `31`; U2 | Met. **Needs a refresh:** see below |
+
+**Refreshed 15 Dec:** the live index re-synced twice (test plan AG5, `evidence/64` to `66`): 457 rewritten from the cache with 0 embedded, then 457 unchanged. The paragraph below describes the state before that run; the K12 files (`evidence/30`, `31`) stay as the record of the first ingestion. Still out of date: U1 to U5 (7 and 8 Dec) were run before the changes of 15 Dec, and the deployed instance runs the older code until the next deploy.
+
+**Evidence that was out of date before the refresh.** The K12 run (28 Nov), U1 to U5 (7 and 8 Dec) and the AWS documents (7 Dec) all predate today's changes. The one with a visible effect: vectors now carry an `embedder` key (AE1), so the **first** sync of each existing document after this change rewrites its vectors from the cache (0 embedded, a write for each chunk), and only the second run shows all zeros again. `evidence/31` is still true of the code it ran on; it is not what a re-run would show today. A re-run of `tools/sync_docs.py` twice against the live index would refresh it (writes to the personal account, no Titan cost). **Not done yet; the deployed instance also runs the older code until the next deploy.**
+
+## AG. Re-syncing the live index after AE (15 Dec, predictions written before any code or run)
+
+`tools/sync_docs.py` (K12, 28 Nov) cannot refresh the evidence: it builds each document from `kb/` as **v1 with freshly generated labels**, while the registry holds the policy at v7 and the L14 label corrections. Run today it would overwrite those in the live index. A new `resync` command (`DocumentService.resync`, `tools/docs.py resync <doc_id>`) rewrites a document's vectors from the **registry's current record**: no model calls, no change of version, status or labels.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| AG1 | `resync` on a document whose vectors are current | 0 written, 0 embedded, all unchanged; nothing in the registry changes | Pass | Run 15 Dec: **PASS first run** (`test_ag1_*`): 0 written, 0 embedded, 3 unchanged, no Haiku or Titan call, registry record equal. Prediction right |
+| AG2 | `resync` after the vectors lost their `embedder` key (as the live ones lack it) | Every chunk rewritten, 0 embedded (all from the cache), 0 Titan calls; a second `resync` writes 0 | Pass | Run 15 Dec: **PASS first run** (`test_ag2_*`): 3 written, 0 embedded, 3 cache hits, Titan untouched; second run 0 written. Prediction right |
+| AG3 | `resync` of an unknown document, and of one still processing | Refused with the usual messages; nothing written | Pass | Run 15 Dec: **PASS first run** (`test_ag3_*`). Prediction right |
+| AG4 | **Read-only check of the live index first**: for each of the four documents, do the index's keys equal the local registry's chunks, and do their `version` and `status` match? | All four equal, so a resync cannot revert anything. **If not (for example the deployed app replaced the policy), nothing is written and I ask** | The three PDFs equal; the policy is the risk (replaced and restored many times by U1 to U5 and on AWS) | Run 15 Dec with `tools/check_index.py` (`evidence/66`), read-only, account 365880543401: **all four equal**: 457 vectors, none missing or extra, versions and statuses equal to the registry (policy v7), **0 vectors with an `embedder` key**. Prediction half wrong: the policy matched too, so the deployed app has not changed the shared index since the local runs |
+| AG5 | **Live:** `resync` on each document, twice | First run: every chunk written (the new `embedder` key), 0 embedded, 0 Titan calls, 0 Haiku calls, cost $0. Second run: 0 written, all unchanged (457 chunks in total, or 456 if the policy differs) | Pass | Run 15 Dec (`evidence/64`, `65`, `66`): **first run** 146 + 180 + 115 + 16 = **457 written, 0 embedded, 457 cache hits, 0 unchanged, 0 deleted**; no Haiku or Titan call, cost $0. **Second run: 457 unchanged, 0 written, 0 embedded, 0 deleted.** After: 457 vectors, all with the `embedder` key, versions and statuses unchanged. Prediction right. The retrieval itself was **not re-tested live** after the rewrite (`check_retrieval.py` would cost about $0.04) |
 

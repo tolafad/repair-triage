@@ -8,6 +8,7 @@
     uv run python tools/docs.py relabel awaabs-law-phase-1-guidance
     uv run python tools/docs.py history riverside-homes-responsive-repairs-and-hazards-policy
     uv run python tools/docs.py replace <doc_id> <file> | archive <doc_id> | restore <doc_id> | delete <doc_id>
+    uv run python tools/docs.py resync <doc_id>     # rewrite the vectors from the registry: no model call, no change
 
 Local registry and files in runs/ (the deployed app keeps its own on its disk); vectors
 in the S3 Vectors index named in SSM. --user sets who the change is recorded against.
@@ -45,7 +46,7 @@ def main():
     ap.add_argument("--user", default="tola")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
-    for name in ("history", "archive", "restore", "delete", "relabel"):
+    for name in ("history", "archive", "restore", "delete", "relabel", "resync"):
         sub.add_parser(name).add_argument("doc_id")
     sub.add_parser("upload").add_argument("file")
     rp = sub.add_parser("replace"); rp.add_argument("doc_id"); rp.add_argument("file")

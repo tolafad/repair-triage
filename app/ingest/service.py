@@ -262,6 +262,18 @@ class DocumentService:
         stats = self._resync(meta)
         return Result("updated", doc_id, meta.version, f"{doc_id} re-labelled.", stats, calls)
 
+    def resync(self, doc_id: str, user: str) -> Result:
+        """Rewrite the document's vectors from the registry's current record. No model call, and
+        no change to version, status or labels: a repair after the vector metadata changed shape
+        (test plan AG)."""
+        current = self.registry.get(doc_id)
+        if current is None:
+            return self._missing(doc_id)
+        if (busy := self._busy(doc_id)):
+            return busy
+        stats = self._resync(current)
+        return Result("updated", doc_id, current.version, f"{doc_id} re-synced.", stats)
+
     def _set_status(self, doc_id: str, status: str, user: str, outcome: str) -> Result:
         current = self.registry.get(doc_id)
         if current is None:

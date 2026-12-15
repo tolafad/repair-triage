@@ -348,3 +348,35 @@ def test_ab3_upload_with_an_invalid_phase_says_labels_need_review(w):
     assert r.outcome == "created"
     assert "Labels need review" in r.message and "awaab_phase" in r.message
     assert "no answer will cite" in r.message
+
+
+# --- AG: resync from the registry (docs/test-plan.md section AG) ---------------------------------------------
+
+
+def test_ag1_resync_of_current_vectors_writes_nothing(w):
+    w.service.upload(policy(), "policy.docx", "officer1")
+    before, llm, titan = w.registry.get("riverside-policy"), w.llm.calls, len(w.titan.requests)
+    r = w.service.resync("riverside-policy", "officer1")
+    assert r.outcome == "updated" and (r.stats.written, r.stats.embedded, r.stats.unchanged) == (0, 0, 3)
+    assert w.registry.get("riverside-policy") == before
+    assert (w.llm.calls, len(w.titan.requests)) == (llm, titan)
+
+
+def test_ag2_resync_restores_a_missing_embedder_key_from_the_cache(w):
+    w.service.upload(policy(), "policy.docx", "officer1")
+    for v in w.vectors.store.values():
+        v["metadata"].pop("embedder")           # how the live vectors look before this change
+    titan = len(w.titan.requests)
+    first = w.service.resync("riverside-policy", "officer1")
+    assert (first.stats.written, first.stats.embedded, first.stats.cache_hits) == (3, 0, 3)
+    assert len(w.titan.requests) == titan and all("embedder" in v["metadata"] for v in w.vectors.store.values())
+    assert w.service.resync("riverside-policy", "officer1").stats.written == 0
+
+
+def test_ag3_resync_refuses_unknown_and_busy_documents(w):
+    assert w.service.resync("nope", "officer1").outcome == "failed"
+    w.service.upload(policy(), "policy.docx", "officer1")
+    w.service.start_replace("riverside-policy", policy(rhp6="Changed."), "policy.docx", "officer1")
+    writes = w.vectors.writes()
+    r = w.service.resync("riverside-policy", "officer1")
+    assert r.outcome == "failed" and "still being processed" in r.message and w.vectors.writes() == writes

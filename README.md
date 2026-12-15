@@ -15,11 +15,11 @@ The landlord, **Riverside Homes, is fictional** and so are its tenants and homes
 | Requirement | What was built | Code | Evidence |
 |---|---|---|---|
 | **R1 Reranking** | Vector search returns 20 passages; Claude Haiku scores each and the best 4 are kept. If the reply is invalid or the model unavailable, vector order is used and the fallback recorded. The assistant also keeps one of the 4 places for the landlord's policy | `app/retrieval.py` | Test plan O and R7; rerank on against off in `docs/evaluation.md` |
-| **R2 Automated ingestion and labelling** | Upload a PDF or DOCX: text extracted, labelled by Haiku from fixed lists, chunked by heading, embedded and indexed. A person's label corrections are never overwritten | `app/ingest/`, Documents page, `docs/labels.md` | Test plan H to L and N |
+| **R2 Automated ingestion and labelling** | Upload a PDF or DOCX: text extracted to Markdown, a validated JSON metadata file, labels from Haiku from fixed lists, chunks by heading, embeddings, index update. Retrieval is filtered by status and Awaab's Law phase; a person can correct labels (never overwritten) and the page shows processing state, errors and a "needs label review" warning | `app/ingest/`, Documents page, `docs/labels.md` | Test plan H to L, N, AA to AC; `evidence/29`, `32`, `33` |
 | **R3 Context and memory** | Assistant threads owned by one user, follow-ups rewritten as standalone questions, a context budget, summaries of older turns (never treated as evidence), saved preferences, clear memory | `app/assistant.py`, Assistant and Settings pages | Test plan P; user isolation in `docs/evaluation.md` |
 | **R4 Observability** | LangSmith EU traces with spans for each step, search, tool call and model call: tokens, cost, latency, prompt version, request ID. Identifiers are masked before sending | `app/tracing.py` | Test plan Q (one poor result explained from its trace: Q12) |
 | **R5 Evaluation** | 31 cases, six retrieval configurations on the same questions (results also in LangSmith as experiments, `tools/eval_upload.py`), predictions written before each run | `tools/eval.py`, `tests/eval_cases.json` | `docs/evaluation.md`, test plan R |
-| **R6 Document updates and re-embedding** | Replace, archive, restore or delete a document. Only changed chunks are embedded; the same file uploaded again is refused | `app/ingest/service.py`, `embed.py`, `index.py` | Test plan K, L and R8 |
+| **R6 Document updates and re-embedding** | Replace, archive, restore or delete a document. A chunk is re-embedded when its embedding input changes and reused otherwise (an insertion in a long section moves the later chunk boundaries, so those are re-embedded too); the same file uploaded again is refused | `app/ingest/service.py`, `embed.py`, `index.py` | Test plan K, L, R8 and AD; `evidence/30`, `31`, `docs/evaluation.md` (U1 to U5) |
 
 ## The one design rule
 
@@ -58,7 +58,7 @@ Links, download steps and the facts the code relies on: `kb/README.md`. Document
 |---|---|
 | **Python 3.14, Flask, gunicorn** | Quick route to a working app; boto3 and LangGraph are Python-first |
 | **Claude Haiku 4.5 on Bedrock**, EU inference profile `eu.anthropic.claude-haiku-4-5-20251001-v1:0` | Cheapest current Claude model that reads images; reliable forced tool use for structured output (D6). The EU profile keeps tenant data in Europe (D13, F3) |
-| **Own ingestion pipeline on S3 Vectors**, Titan Text Embeddings V2 | Labels, versions, re-embedding only changed chunks and a phase filter under our control (F1, F9, F11). S3 Vectors avoids OpenSearch Serverless's standing cost |
+| **Own ingestion pipeline on S3 Vectors**, Titan Text Embeddings V2 | Labels, versions, re-embedding only chunks whose text changed (with the limit in `PLAN-final.md` section 9) and a phase filter under our control (F1, F9, F11). S3 Vectors avoids OpenSearch Serverless's standing cost |
 | **Haiku as the reranker** | The class pattern: a strict score schema and a recorded fallback, with no second model supplier (F2) |
 | **pypdf and the standard library** for PDF and DOCX | No `python-docx`: Windows Smart App Control blocks its `lxml` dependency (F6) |
 | **LangGraph**, traced to **LangSmith EU** | An explicit graph with early exits (D7). Traces go to the EU region with identifiers masked first; the report text itself is sent (F3) |
@@ -77,7 +77,7 @@ Decisions and their reasons: `docs/PLAN-final.md` (F1 to F16) and `docs/PLAN.md`
 app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, bm25.py, assistant.py, tracing.py, users.py
 infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
 kb/             source documents (policy + 3 GOV.UK PDFs)
-tests/unit/     502 unit tests (no AWS, no model calls)
+tests/unit/     505 unit tests (no AWS, no model calls)
 tests/cases.json       34 triage cases run against the real model by tools/triage_local.py
 tests/eval_cases.json  31 assistant evaluation cases run by tools/eval.py
 tests/docs/     test documents for updates and injection
@@ -98,7 +98,7 @@ Needs: PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI 
 
 ```powershell
 uv sync                                   # installs the locked dependencies into .venv
-uv run python -m pytest -q                # 502 passed; no AWS needed
+uv run python -m pytest -q                # 505 passed; no AWS needed
 
 $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools/users.py add <username> --role editor    # once per user; hidden password prompt
