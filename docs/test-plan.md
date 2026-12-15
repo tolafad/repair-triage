@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 15 Dec | No AWS, no model calls | **487 passed** (472 on 8 Dec; 9 added in section AA, 6 in section AB) | Run `uv run python -m pytest -q` |
+| Unit tests | 15 Dec | No AWS, no model calls | **491 passed** (472 on 8 Dec; 9 added in section AA, 6 in AB, 4 in AC) | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -575,4 +575,16 @@ Found in a read-through of `app/ingest/labels.py` against `docs/labels.md`, `ret
 | AB5 | The labelling prompt | Says the document text is data, not instructions; `PROMPT_VERSION` moves to `labels_v2` | **FAIL before**. **PASS after** (`labels_v2`). Prediction right | 
 
 **Documents:** `docs/labels.md` said `title` is the first `#` heading and `source` a URL for GOV.UK documents. The build uses the first heading only for DOCX (PDFs take the file name) and always stores the uploaded file name. Corrected, not a code change. The labelling prompt change (AB5) is a safety line, not tuning: no label output was re-run, so J10's results (`labels_v1`) are not repeated for `labels_v2` (Q14 names `labels_v1`, correct on 8 Dec).
+
+## AC. Ingestion review: DOCX extraction (15 Dec, predictions written before any test or fix)
+
+Found in a read-through of `app/ingest/extract.py`; both confirmed first with a throwaway script, then written as tests. H9 and H10 only tried UTF-8 files.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| AC1 | A DOCX whose `document.xml` (or `styles.xml`) is **UTF-16** with a DOCTYPE and an entity | Refused with the "DTD" message, like the UTF-8 case (H10) | **FAIL before the fix**: the byte search for `<!DOCTYPE` does not see UTF-16 text, and the entity was expanded (`x &a; y` became `x EXPANDED y`) | Run 15 Dec: **FAIL before, as predicted** (both the `document.xml` and the `styles.xml` case). **PASS after**: the parser's own DOCTYPE hook refuses it with the "DTD" message. Prediction right |
+| AC2 | A DOCX with no `styles.xml`, paragraph style `Heading1` | Keeps its `#` heading | **FAIL before the fix**: the fallback style name is `heading1`, which the pattern `heading (\d)` does not match | Run 15 Dec: **FAIL before, as predicted**. **PASS after** with the pattern `heading ?(\d)`. Prediction right |
+| AC3 | An ordinary DOCX (UTF-8, no DTD) and the two H10 cases | Still extracts; H10 still refused | Pass before and after | Run 15 Dec: **PASS before and after** (with H10's two UTF-8 tests). Prediction right |
+
+**Fix planned:** refuse in the parser itself (a DOCTYPE handler on expat that raises), whatever the encoding; keep the byte search as a quick first filter. Heading pattern `^heading ?(\d)$`.
 

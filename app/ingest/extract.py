@@ -5,8 +5,8 @@
   (paragraphs, tables) and word/styles.xml (style names). python-docx is not used
   because its lxml dependency is blocked by Smart App Control on the dev laptop
   (docs/PLAN-final.md section 9).
-- An upload is untrusted XML. Word never writes a DTD, so any DTD is refused before
-  parsing: this blocks external entities and entity-expansion bombs. Each XML part
+- An upload is untrusted XML. Word never writes a DTD, so any DTD is refused (a quick byte
+  search, then the parser itself refuses a DOCTYPE in any encoding): this blocks external entities and entity-expansion bombs. Each XML part
   is also size-capped, so a zip bomb can't exhaust memory.
 - PDF text comes from pypdf, one block per page with a "<!-- page N -->" marker, so
   later chunks can cite page numbers. A PDF with no text layer is rejected.
@@ -31,11 +31,20 @@ MAX_XML_BYTES = 20 * 1024 * 1024  # 20 MB of XML is far beyond any policy docume
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _DTD = re.compile(rb"<!(DOCTYPE|ENTITY)", re.IGNORECASE)
-_HEADING = re.compile(r"^heading (\d)$")
+_HEADING = re.compile(r"^heading ?(\d)$")  # a style name is "heading 1"; a bare style ID is "heading1"
+_DTD_MESSAGE = "The Word file contains a DTD, which Word never writes; refused for safety."
 
 
 class ExtractionError(Exception):
     """The file can't be turned into text; the message is shown to the officer."""
+
+
+class _NoDoctype(ET.TreeBuilder):
+    """Refuses any DOCTYPE as the parser meets it, whatever the file's encoding (the byte
+    search in _read_xml cannot see a UTF-16 DOCTYPE; docs/test-plan.md AC1)."""
+
+    def doctype(self, name, pubid, system):
+        raise ExtractionError(_DTD_MESSAGE)
 
 
 @dataclass(frozen=True)
@@ -197,9 +206,11 @@ def _read_xml(z: zipfile.ZipFile, name: str) -> ET.Element | None:
     if len(raw) > MAX_XML_BYTES:
         raise ExtractionError("The Word file is too large to process.")
     if _DTD.search(raw):
-        raise ExtractionError("The Word file contains a DTD, which Word never writes; refused for safety.")
+        raise ExtractionError(_DTD_MESSAGE)
     try:
-        return ET.fromstring(raw)
+        parser = ET.XMLParser(target=_NoDoctype())
+        parser.feed(raw)
+        return parser.close()
     except ET.ParseError as exc:
         raise ExtractionError("The Word file could not be read: its XML is damaged.") from exc
 

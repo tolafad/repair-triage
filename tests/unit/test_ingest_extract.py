@@ -268,3 +268,41 @@ def test_h12_real_govuk_pdfs(name, phrase):
     assert len(with_text) >= 0.9 * len(result.pages)
     assert phrase in result.markdown.lower()
     assert "<!-- page 1 -->" in result.markdown
+
+
+# --- AC: faults found in the 15 Dec review (docs/test-plan.md section AC) ----------------------------
+
+
+def _docx_with_parts(document: bytes, styles: bytes | None = None) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", document)
+        if styles is not None:
+            z.writestr("word/styles.xml", styles)
+    return buf.getvalue()
+
+
+def _utf16(xml: str) -> bytes:
+    return b"\xff\xfe" + xml.encode("utf-16-le")
+
+
+@pytest.mark.parametrize("which", ["document", "styles"])
+def test_ac1_utf16_dtd_is_refused(which):
+    dtd = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE w:document [<!ENTITY a "EXPANDED">]>'
+    plain_doc = f'<w:document {W}><w:body><w:p><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>'
+    plain_styles = f'<w:styles {W}/>'
+    if which == "document":
+        data = _docx_with_parts(_utf16(dtd + plain_doc.replace("<w:t>x", "<w:t>x &a; y")), STYLES.encode())
+    else:
+        data = _docx_with_parts(plain_doc.encode(), _utf16(dtd + plain_styles))
+    with pytest.raises(ExtractionError, match="DTD"):
+        extract(data)
+
+
+def test_ac2_headings_survive_a_missing_styles_part():
+    doc = f'<w:document {W}><w:body>{para("Policy", "Heading1")}{para("Text")}</w:body></w:document>'
+    assert extract(_docx_with_parts(doc.encode())).markdown == "# Policy\n\nText"
+
+
+def test_ac3_ordinary_utf8_docx_still_extracts():
+    assert extract(make_docx(para("Policy", "Heading1") + para("Text"))).markdown == "# Policy\n\nText"
