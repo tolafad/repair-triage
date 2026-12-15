@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 15 Dec | No AWS, no model calls | **481 passed** (472 on 8 Dec; 9 added in section AA) | Run `uv run python -m pytest -q` |
+| Unit tests | 15 Dec | No AWS, no model calls | **487 passed** (472 on 8 Dec; 9 added in section AA, 6 in section AB) | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -561,3 +561,18 @@ Found in a read-through of `app/ingest/service.py` and `registry.py` against the
 | AA6 | **On the page:** an editor posts a changed label while the document is processing | The same refusal message, no label changed, and **no** "Corrected: ..." message | **FAIL before the fix**: `correct_labels` ignores the outcome and flashes "Corrected: awaab_phase." although nothing changed | Run 15 Dec: **FAIL before, as predicted**: no refusal message on the page. **PASS after** the route stops at the first refused correction and shows its message; the label stays `llm` phase_1. Prediction right |
 
 **Fix planned:** a document "never worked" if its state is `failed` and its `chunk_count` is 0; only that case may be retried over the failed record. The four metadata actions refuse while `state == "processing"`, as `start_replace` already does.
+
+## AB. Ingestion review: labels (15 Dec, predictions written before any test or fix)
+
+Found in a read-through of `app/ingest/labels.py` against `docs/labels.md`, `retrieval.py` and the Documents templates. `phase_filter` keeps only chunks labelled with the phase in force, `all_phases` or `not_applicable`; a vector with no `awaab_phase` matches none of them. J6 and J9 say a document with a missing label is "flagged for label review", but `needs_label_review` was only a property: nothing in the app or the templates used it.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| AB1 | Re-label a document that has a model `awaab_phase`; the model now answers `phase_9` | The existing model value is kept and the problem is logged (J6 still holds for a document with no earlier value) | **FAIL before the fix**: the field is set to `None`, and the re-sync would drop the document from phase-filtered retrieval | Run 15 Dec: **FAIL before, as predicted**. **PASS after**: `phase_1`-style value kept as `llm`, log says "kept"; J6 (no earlier value) still passes. Prediction right |
+| AB2 | A document with no `awaab_phase` (and one with no `category`) | `missing_labels` lists the fields; `needs_label_review` is true | **FAIL before** (no such property). **PASS after**: `['category', 'awaab_phase']` for an unlabelled document, `['awaab_phase']` after a bad phase, `[]` when complete. Prediction right |
+| AB3 | Upload when the model gives an invalid phase | The result message says labels need review, names `awaab_phase` and says no answer will cite the document until it is set | **FAIL before**: "Created ... (3 chunks)" only. **PASS after**: the message adds "Labels need review: awaab_phase not set. Until awaab_phase is set, no answer will cite this document." Replace messages carry it too. Prediction right |
+| AB4 | The same document on the Documents list and on its own page | "Needs label review" on the list row; a warning on the page; nothing shown while the document is processing or when labels are complete | **FAIL before** for the first two. **PASS after**; the two negative cases (still processing, labels complete) passed before and after. Prediction right. Checked in templates by test only: **not yet seen in a browser** |
+| AB5 | The labelling prompt | Says the document text is data, not instructions; `PROMPT_VERSION` moves to `labels_v2` | **FAIL before**. **PASS after** (`labels_v2`). Prediction right | 
+
+**Documents:** `docs/labels.md` said `title` is the first `#` heading and `source` a URL for GOV.UK documents. The build uses the first heading only for DOCX (PDFs take the file name) and always stores the uploaded file name. Corrected, not a code change. The labelling prompt change (AB5) is a safety line, not tuning: no label output was re-run, so J10's results (`labels_v1`) are not repeated for `labels_v2` (Q14 names `labels_v1`, correct on 8 Dec).
+

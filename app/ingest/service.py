@@ -42,6 +42,16 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _review_note(meta: DocumentMeta) -> str:
+    """Said in the result message when a label the filters depend on is missing (docs/test-plan.md AB3)."""
+    if not meta.missing_labels:
+        return ""
+    note = f" Labels need review: {', '.join(meta.missing_labels)} not set."
+    if "awaab_phase" in meta.missing_labels:
+        note += " Until awaab_phase is set, no answer will cite this document."
+    return note
+
+
 def _title(ex: Extracted, filename: str) -> str:
     # A DOCX title is its first top-level heading; PDF headings are section titles, so a
     # PDF is named after its file.
@@ -219,10 +229,10 @@ class DocumentService:
         self.registry.put(meta)
         self.files.clear_pending(doc_id)
         if is_new:
-            return Result("created", doc_id, 1, f"Created {doc_id} v1 ({len(chunks)} chunks).", stats, calls)
+            return Result("created", doc_id, 1, f"Created {doc_id} v1 ({len(chunks)} chunks)." + _review_note(meta), stats, calls)
         return Result("replaced", doc_id, meta.version,
                       f"{doc_id} is now v{meta.version}: {stats.embedded} chunks embedded, "
-                      f"{stats.deleted} removed, {stats.unchanged} unchanged.", stats, calls)
+                      f"{stats.deleted} removed, {stats.unchanged} unchanged." + _review_note(meta), stats, calls)
 
     # ---------------------------------------------------------------- metadata-only changes
 

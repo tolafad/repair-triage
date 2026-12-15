@@ -340,3 +340,11 @@ def test_aa4_failed_first_upload_can_still_be_retried(tmp_path):
     titan.fail_after = None
     r = w.service.upload(policy(), "policy.docx", "officer1")
     assert r.outcome == "created" and r.doc_id == "riverside-policy" and r.version == 1
+
+
+def test_ab3_upload_with_an_invalid_phase_says_labels_need_review(w):
+    w.llm.labels = {**LABELS, "awaab_phase": "phase_9"}
+    r = w.service.upload(policy(), "policy.docx", "officer1")
+    assert r.outcome == "created"
+    assert "Labels need review" in r.message and "awaab_phase" in r.message
+    assert "no answer will cite" in r.message

@@ -334,3 +334,23 @@ def test_aa6_label_correction_while_processing_is_not_reported_as_done(make):
     worker.run_all()
     m = world.registry.get("riverside-policy")
     assert m.labels.awaab_phase == "phase_1" and m.label_source.get("awaab_phase") == "llm"
+
+
+def test_ab4_label_review_warning_on_list_and_page(make):
+    app, world = make()
+    world.llm.labels = {**world.llm.labels, "awaab_phase": "phase_9"}
+    c = signed_in(app, "ed")
+    upload(c, policy())
+    assert "Needs label review" in c.get("/documents").get_data(as_text=True)
+    assert "Needs label review" in c.get("/documents/riverside-policy").get_data(as_text=True)
+
+
+def test_ab4_no_warning_when_labels_are_complete_or_processing(make):
+    worker = HeldWorker()
+    app, world = make(worker)
+    c = signed_in(app, "ed")
+    upload(c, policy())
+    assert "Needs label review" not in c.get("/documents").get_data(as_text=True)  # still processing
+    worker.run_all()
+    assert "Needs label review" not in c.get("/documents").get_data(as_text=True)
+    assert "Needs label review" not in c.get("/documents/riverside-policy").get_data(as_text=True)

@@ -49,6 +49,12 @@ class DocumentMeta(BaseModel):
     processing_log: list[str] = []
 
     @property
+    def missing_labels(self) -> list[str]:
+        """Single-value labels not set. Without awaab_phase the phase filter (F11) matches
+        none of the document's chunks, so no answer can cite it."""
+        return [f for f in SINGLE if getattr(self.labels, f) is None]
+
+    @property
     def needs_label_review(self) -> bool:
-        """True until every single-value label is set: F11 can't filter on an empty phase."""
-        return any(getattr(self.labels, f) is None for f in SINGLE)
+        """True until every single-value label is set."""
+        return bool(self.missing_labels)

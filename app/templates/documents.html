@@ -27,7 +27,7 @@
     <tr>
       <td><a href="{{ url_for('document', doc_id=d.doc_id) }}">{{ d.title }}</a><br><span class="muted">{{ d.doc_id }}</span></td>
       <td>v{{ d.version }}</td>
-      <td><span class="status s-{{ d.state }}">{{ d.state }}</span>{% if d.error %}<br><span class="muted">{{ d.error }}</span>{% endif %}</td>
+      <td><span class="status s-{{ d.state }}">{{ d.state }}</span>{% if d.error %}<br><span class="muted">{{ d.error }}</span>{% endif %}{% if d.state != 'processing' and d.needs_label_review %}<br><strong>Needs label review</strong>{% endif %}</td>
       <td>{{ d.labels.category or '—' }}</td>
       <td>{{ d.labels.awaab_phase or '—' }}</td>
       <td>{{ d.labels.hazards | join(', ') or '—' }}</td>

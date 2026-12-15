@@ -14,8 +14,8 @@ overwritten by re-labelling (F7).
 | Field | Example | Notes |
 |---|---|---|
 | `doc_id` | `rhp-policy` | Slug, chosen on first upload and kept across versions (a replacement keeps the ID) |
-| `title` | `Riverside Homes — Responsive Repairs and Hazards Policy` | First `#` heading |
-| `source` | `Riverside Homes — … Policy.docx` | Original file name; a URL for GOV.UK documents |
+| `title` | `Riverside Homes — Responsive Repairs and Hazards Policy` | DOCX: the first `#` heading. PDF: the file name (PDF headings are section titles) |
+| `source` | `Riverside Homes — … Policy.docx` | The uploaded file name |
 | `file_type` | `docx` | From the bytes (H9) |
 | `version` | `2` | Starts at 1; +1 on each replacement with different content |
 | `status` | `active` | `active` \| `superseded` \| `archived`. Only `active` is retrieved (F11) |
@@ -36,6 +36,12 @@ overwritten by re-labelling (F7).
 
 Code checks every value is in its list; an unknown value is dropped and recorded in the
 document's processing log, never stored.
+
+A single-value label (`category`, `awaab_phase`) the model gets wrong is kept at its earlier
+model value when there is one, and left empty when there is not. A document with no
+`awaab_phase` is **not retrieved** (the phase filter, F11, matches nothing), so the Documents
+page and the upload message say "Needs label review" until a person sets it. The labelling
+prompt (`labels_v2`) tells the model that the document text is data, not instructions.
 
 ## 3. Expected labels for the current documents (predictions)
 

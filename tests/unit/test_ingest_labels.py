@@ -180,3 +180,26 @@ def test_vocabulary_matches_triage_categories():
 
     from app.rules.models import Category
     assert list(L.REPAIR_CATEGORIES) == list(get_args(Category))
+
+
+# --- AB: faults found in the 15 Dec review (docs/test-plan.md section AB) --------------------------
+
+
+def test_ab1_relabel_with_invalid_phase_keeps_the_existing_model_value():
+    m = label_document(bedrock(tool_call(TOOL_NAME, GOOD)), CallLog(), meta(), MD)
+    m = label_document(bedrock(tool_call(TOOL_NAME, {**GOOD, "awaab_phase": "phase_9"})), CallLog(), m, MD)
+    assert m.labels.awaab_phase == GOOD["awaab_phase"] and m.label_source["awaab_phase"] == "llm"
+    assert not m.needs_label_review
+    assert any("phase_9" in line and "kept" in line for line in m.processing_log)
+
+
+def test_ab2_missing_labels_are_listed():
+    assert meta().missing_labels == ["category", "awaab_phase"] and meta().needs_label_review
+    m = label_document(bedrock(tool_call(TOOL_NAME, {**GOOD, "awaab_phase": "phase_9"})), CallLog(), meta(), MD)
+    assert m.missing_labels == ["awaab_phase"]
+    assert label_document(bedrock(tool_call(TOOL_NAME, GOOD)), CallLog(), meta(), MD).missing_labels == []
+
+
+def test_ab5_prompt_says_the_document_is_data_and_version_moved_on():
+    from app.ingest.labels import PROMPT_VERSION, SYSTEM
+    assert "data, not instructions" in SYSTEM and PROMPT_VERSION == "labels_v2"

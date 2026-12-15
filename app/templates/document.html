@@ -11,6 +11,7 @@
   uploaded by {{ d.uploaded_by }} at {{ d.uploaded_at.replace('T', ' ')[:16] }} UTC</p>
 {% if d.state == 'processing' %}<div class="flash" role="status">Processing: labelling, chunking and embedding. This page refreshes itself.</div>{% endif %}
 {% if d.error %}<div class="flash error" role="alert">{{ d.error }}</div>{% endif %}
+{% if d.state != 'processing' and d.needs_label_review %}<div class="flash error" role="alert"><strong>Needs label review:</strong> {{ d.missing_labels | join(', ') }} not set.{% if 'awaab_phase' in d.missing_labels %} Until the Awaab's Law phase is set, no answer will cite this document.{% endif %}</div>{% endif %}
 
 <section class="card">
   <h2>Labels</h2>
