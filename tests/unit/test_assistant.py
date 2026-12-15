@@ -8,6 +8,7 @@ from app import assistant as A
 from app.assistant import (ANSWER_TOOL, REWRITE_TOOL, SUMMARY_TOOL, Assistant, MemoryStore, Preferences,
                            QuestionRefused, ThreadNotFound, pack_context)
 from app.bedrock import Bedrock
+from app.ingest.embed import EmbeddingError
 from app.kb import Passage
 from app.store import LocalStore
 from app.users import UserStore
@@ -312,3 +313,60 @@ def test_r_n7_system_prompt_gives_todays_uk_date_and_version(tmp_path):
     assert turn["trace"]["prompt_version"] == A.PROMPT_VERSION == "assistant_v2"
     late = datetime(2026, 11, 29, 23, 30, tzinfo=timezone.utc)   # still 29 Nov in the UK (GMT)
     assert "Sunday 29 November 2026" in pack_context("q", [], "", [], Preferences(), now=late).system
+
+
+# --- AL: faults found in the 15 Dec review (docs/test-plan.md section AL) --------------------------------
+
+
+def _with_markers(n=2):
+    return [{"question": f"q{i}", "answer": f"Ten working days [S2] and also a note [S1]. Done {i}."} for i in range(n)]
+
+
+def test_al1_history_in_the_prompt_has_no_citation_markers():
+    packed = pack_context("question", passages(2), "Earlier: five days [S1].", _with_markers(), Preferences())
+    history = packed.user.split("<passages>")[0]
+    assert "[S" not in history and "Ten working days" in history and "Earlier: five days" in history
+    assert 'id="S1"' in packed.user and 'id="S2"' in packed.user      # the current passages keep theirs
+
+
+def test_al1_rewrite_and_summary_inputs_have_no_markers_and_stored_turns_keep_theirs(tmp_path):
+    replies = [answer("Five days [S1].")] + [r for _ in range(A.SUMMARISE_AFTER) for r in (rewrite("standalone question"), answer("Five days [S1]."))]
+    replies.append(tool_call(SUMMARY_TOOL, {"summary": "Officer asked about damp."}))
+    a, client, _ = make(tmp_path, *replies)
+    tid, _ = a.ask("anna", "q0")
+    for i in range(1, A.SUMMARISE_AFTER + 1):
+        a.ask("anna", f"q{i}", tid)
+    sent = {r["toolConfig"]["toolChoice"]["tool"]["name"]: r["messages"][0]["content"][0]["text"] for r in client.requests}
+    assert "Five days" in sent[REWRITE_TOOL] and "[S" not in sent[REWRITE_TOOL]
+    assert "Five days" in sent[SUMMARY_TOOL] and "[S" not in sent[SUMMARY_TOOL]
+    assert all("[S1]" in t["answer"] for t in a.store.turns("anna", tid))
+
+
+class _BrokenSearch:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def __call__(self, **kw):
+        return self
+
+    def search(self, query):
+        raise self.exc
+
+
+@pytest.mark.parametrize("exc", [ClientError({"Error": {"Code": "ThrottlingException", "Message": "x"}}, "InvokeModel"),
+                                 EmbeddingError("wrong size")])
+def test_al2_search_failure_is_a_bedrock_unavailable_with_no_thread(tmp_path, exc):
+    a, client, _ = make(tmp_path)
+    a.search_factory = _BrokenSearch(exc)
+    with pytest.raises(A.BedrockError):
+        a.ask("anna", "How long for damp?")
+    assert a.store.threads("anna") == [] and client.requests == []
+
+
+def test_al3_web_page_says_the_assistant_could_not_answer_when_search_fails(web):
+    app, a = web
+    a.search_factory = _BrokenSearch(ClientError({"Error": {"Code": "ThrottlingException", "Message": "x"}}, "InvokeModel"))
+    c = signed_in(app, "anna")
+    r = c.post("/assistant", data={"question": "How long for damp?", "csrf": csrf(c)})
+    assert r.status_code == 302
+    assert b"could not answer just now" in c.get(r.headers["Location"]).data

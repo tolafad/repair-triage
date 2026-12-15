@@ -29,7 +29,11 @@ from typing import Callable
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.bedrock import Bedrock, BedrockError, CallLog, forced_tool, schema_for, tool_input
+from botocore.exceptions import ClientError
+
+from app.bedrock import (NETWORK_ERRORS, Bedrock, BedrockError, BedrockUnavailable, CallLog, forced_tool, schema_for,
+                         tool_input)
+from app.ingest.embed import EmbeddingError
 
 MAX_QUESTION_CHARS = 2000
 # Context budget in estimated tokens (about 4 characters per token). Haiku's window is far
@@ -228,13 +232,14 @@ def pack_context(question: str, passages: list, summary: str, turns: list[dict],
         dropped.append(f"passage {kept.pop().id}")
     used += sum(estimate_tokens(passage_block(p)) for p in kept)
 
+    summary = strip_citations(summary)
     summary_block = f"<summary_of_earlier_conversation>{summary}</summary_of_earlier_conversation>" if summary else ""
     if summary_block and used + estimate_tokens(summary_block) > limit:
         dropped.append("summary")
         summary_block = ""
     used += estimate_tokens(summary_block) if summary_block else 0
 
-    turn_blocks = [f"<turn>\nOfficer: {t['question']}\nAssistant: {t['answer']}\n</turn>" for t in turns]
+    turn_blocks = [f"<turn>\nOfficer: {t['question']}\nAssistant: {strip_citations(t['answer'])}\n</turn>" for t in turns]
     while turn_blocks and used + sum(estimate_tokens(b) for b in turn_blocks) > limit:
         turn_blocks.pop(0)
         dropped.append(f"turn {len(turns) - len(turn_blocks)}")   # 1-based: oldest first
@@ -252,6 +257,12 @@ def pack_context(question: str, passages: list, summary: str, turns: list[dict],
 # --- the assistant -----------------------------------------------------------------------------
 
 CITE = re.compile(r"\[(S\d+)\]")
+
+
+def strip_citations(text: str) -> str:
+    """History without its inline markers. Each question searches again and numbers its passages
+    from S1, so an earlier answer's [S2] would point at a different passage now (test plan AL1)."""
+    return re.sub(r"[ \t]*\[S\d+\]", "", text or "")
 
 
 def remove_unretrieved_citations(text: str, cited: list[str], retrieved: set[str]) -> tuple[str, list[str], list[str]]:
@@ -299,7 +310,10 @@ class Assistant:
             standalone = self._rewrite(question, turns[-RECENT_TURNS:], log, trace)
 
         search = self.search_factory(reported_at=self.clock(), log=log)
-        passages = search.search(standalone)
+        try:
+            passages = search.search(standalone)
+        except (ClientError, EmbeddingError, *NETWORK_ERRORS) as exc:   # Titan or S3 Vectors down (test plan AL2)
+            raise BedrockUnavailable(f"search failed: {type(exc).__name__}: {exc}"[:300]) from exc
         trace["search"] = getattr(search, "trace", [])
 
         prefs = self.store.preferences(owner)
@@ -330,7 +344,7 @@ class Assistant:
         return thread_id, turn
 
     def _rewrite(self, question: str, recent: list[dict], log: CallLog, trace: dict) -> str:
-        convo = "\n".join(f"Officer: {t['question']}\nAssistant: {t['answer']}" for t in recent)
+        convo = "\n".join(f"Officer: {t['question']}\nAssistant: {strip_citations(t['answer'])}" for t in recent)
         payload = f"<conversation>\n{convo}\n</conversation>\n<latest_message>{question}</latest_message>"
         try:
             response = self.bedrock.converse(
@@ -351,8 +365,9 @@ class Assistant:
             return
         upto = len(turns) - RECENT_TURNS
         fold = turns[thread["summarised"]:upto]
-        convo = "\n".join(f"Officer: {t['question']}\nAssistant: {t['answer']}" for t in fold)
-        previous = f"<previous_summary>{thread['summary']}</previous_summary>\n" if thread["summary"] else ""
+        convo = "\n".join(f"Officer: {t['question']}\nAssistant: {strip_citations(t['answer'])}" for t in fold)
+        previous = (f"<previous_summary>{strip_citations(thread['summary'])}</previous_summary>\n"
+                    if thread["summary"] else "")
         log = CallLog()
         try:
             response = self.bedrock.converse(

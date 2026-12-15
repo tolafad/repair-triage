@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 15 Dec | No AWS, no model calls | **514 passed** (472 on 8 Dec; 42 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD, 6 in AE, 3 in AG, 9 in AJ) | Run `uv run python -m pytest -q` |
+| Unit tests | 15 Dec | No AWS, no model calls | **519 passed** (472 on 8 Dec; 47 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD, 6 in AE, 3 in AG, 9 in AJ, 5 in AL) | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -704,4 +704,31 @@ Found while reviewing `app/retrieval.py` against the brief ("handle reranking fa
 | Compare reranking enabled and disabled using the same evaluation cases | `tools/eval.py` runs the same 23 retrieval-dependent turns through `baseline`, `filtered` (filter, no rerank), `improved` (rerank), `improved-k10`, `improved-policy`, `hybrid`. The rerank alone: `filtered` to `improved`. Turns passed 21/23 to 22/23, expected source kept 17/19 to 19/19, reciprocal rank 0.689 to 0.974, cost per answer $0.0032 to $0.0111, p50 1.6 s to 2.8 s | `docs/evaluation.md`; checked 15 Dec against `evidence/44-eval/assistant_v2/*.json` (turns passed 17, 21, 22, 21, 22, 22; wrong-phase passages 28, 0, 0, 0, 0, 0; costs agree) | Met |
 
 **Not checked live on 15 Dec:** a real timeout against Bedrock (the fix is tested with fake clients). **Observed, not changed:** a search that retrieves four or fewer chunks still pays for a rerank call, although it cannot change which chunks are kept; `hybrid` lists the whole index on every search (acceptable for 457 vectors, and it is not a default).
+
+## AL. Context and memory review (15 Dec, predictions written before any test or fix)
+
+Found in a read-through of `app/assistant.py` and `app/web_assistant.py` against R3. Two gaps; the rest of R3 is checked clause by clause in section AM.
+
+**AL1 (stale citation markers).** Every question runs a new search, and its passages are numbered from S1 again. The earlier turns and the summary that go into the prompt still contain the earlier answers' inline markers (`[S2]`), which now point at different passages. The system prompt tells the model that history is not evidence, but a marker that collides with a current passage ID invites the model to cite the wrong passage. **AL2 (retrieval failures).** `Assistant._ask` calls `search.search()` with no handler. A Titan or S3 Vectors failure (`ClientError`, `EmbeddingError`) is not a `BedrockError`, so the page catches nothing and shows a 500 error instead of "could not answer just now". (The triage agent already survives a search outage, `agent.py`.)
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| AL1 | Earlier turns, a running summary and the rewrite and summarising inputs contain answers with `[S1]`, `[S2]` | The history sent to the model has no citation markers; the passages block still has its IDs; stored turns keep their citations for the page | **FAIL before the fix** (markers go through unchanged in all four places) | Run 15 Dec: **FAIL before, as predicted** (2 tests). **PASS after**: the earlier turns, the summary, the rewrite input and the summarising input carry no `[S#]`; the current passages keep their IDs; the stored turns still hold `[S1]` for the page. Prediction right |
+| AL2 | The search raises a throttled `ClientError` or `EmbeddingError` | `ask` raises `BedrockUnavailable` (so the page's handler applies); no thread created, no model call for the answer | **FAIL before the fix** (the raw error escapes) | Run 15 Dec: **FAIL before, as predicted** (both errors). **PASS after**: `BedrockUnavailable: search failed: ThrottlingException ...`, no thread, no model call. Prediction right |
+| AL3 | The same on the web page | Redirect with the flash "The assistant could not answer just now", not a 500 | **FAIL before the fix** (500) | Run 15 Dec: **FAIL before, as predicted. PASS after**: 302 and the flash "The assistant could not answer just now". Prediction right |
+| AL4 | A normal question with a normal search | Unchanged behaviour: answer, citations, thread (P1 to P15) | Pass before and after | Run 15 Dec: **PASS**: all 27 earlier assistant tests pass unchanged. Prediction right. **Not re-run live:** the 23-turn evaluation (`eval.py --config improved-policy`, about $0.25) would show whether answers change now that history carries no markers; the prompt text is unchanged, the history format is not |
+
+## AM. R3 (context and memory) checked against the brief, clause by clause (15 Dec)
+
+| Brief clause | Where it is met | Evidence | Status |
+|---|---|---|---|
+| Set a context budget and reserve space for the response | `pack_context`: budget 12,000 estimated tokens, minus `ANSWER_RESERVE` (1,024, also the answer's `max_tokens`), minus a 500 safety margin. Never dropped: system prompt, preferences, question | P7, P8 | Met. **The estimate (4 characters a token) has not been compared with Bedrock's real input token counts**; the eval rows do not store them |
+| Trim or summarise older messages when necessary | Oldest turns dropped first (each drop recorded in the trace); after 6 unsummarised turns the older ones are folded into a running summary, the 4 newest stay verbatim; a failed summary is retried next turn | P7, P9 | Met |
+| Support follow-up questions using conversation memory | A follow-up is rewritten into a standalone question from the last 4 turns, then searched; an invalid or failed rewrite uses the question as asked | P4 to P6; `evaluation.md`: follow-ups rewritten 4/4 | Met |
+| Persist selected information across sessions, such as user preferences | `prefs` table per user (answer length, page numbers), in the prompt; kept across sign-ins and a redeploy | P11, T11 (`evidence/57`) | Met |
+| Provide a way to clear memory | Settings page: deletes the user's threads, turns and summaries; **preferences are kept and the page says so** | P12; S4 live | Met |
+| Keep it scoped to the correct user | Every store call takes the owner; another user's thread is `ThreadNotFound`, the same as a missing one (404 page identical) | P2, P3, P15; S1 to S3 live (`evidence/39`, `50`) | Met |
+| Current source evidence must take priority over outdated conversation content | A new search every turn, dated today; the prompt says passages win over history; since 15 Dec the history carries no stale `[S#]` markers (AL1) | U5: 5 working days, then 3 after the replacement in the same thread (7, 8 and 15 Dec) | Met |
+
+**Observed, not changed.** Two browser tabs asking in one thread at the same moment can leave the summary boundary off by a turn (the summary step reads the turns it loaded before the other tab's turn was saved). Assistant data sits in SQLite on the instance's disk, unencrypted at rest (a stated limitation). A summary's own cost is not added to the turn's `cost_usd` (it is stored separately as `summary_cost_usd`).
 
