@@ -12,7 +12,9 @@ The landlord, **Riverside Homes, is fictional** and so are its tenants and homes
 
 ## Architecture
 
-Two diagrams: what happens to a report, then where it runs. On GitHub they can be zoomed and moved. The full single diagram is [`docs/architecture.png`](docs/architecture.png) (source `docs/architecture.mmd`).
+![Architecture: prepare the evidence, triage a report, ask the policy assistant](docs/architecture-card.svg)
+
+The two diagrams below show more detail: what happens to a report, then where it runs. On GitHub they can be zoomed and moved. The full single diagram is [`docs/architecture.png`](docs/architecture.png) (source `docs/architecture.mmd`).
 
 ### Request flow
 
