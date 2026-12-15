@@ -6,9 +6,63 @@ A staff tool for the repairs officers of a UK social landlord. A tenant's repair
 
 The landlord, **Riverside Homes, is fictional** and so are its tenants and homes. The law is real: Awaab's Law sets deadlines for social landlords in England (emergency hazards made safe within 24 hours, significant hazards investigated within 10 working days).
 
-**Architecture:** `docs/architecture.png` · **Plan and decisions:** `docs/PLAN-final.md` · **Test plan:** `docs/test-plan.md` · **Evaluation:** `docs/evaluation.md` · **Cost and cleanup:** `docs/cost-estimate.md`
+**Plan and decisions:** `docs/PLAN-final.md` · **Test plan:** `docs/test-plan.md` · **Evaluation:** `docs/evaluation.md` · **Cost and cleanup:** `docs/cost-estimate.md`
 
-![Architecture](docs/architecture.png)
+## Architecture
+
+Two diagrams: what happens to a report, then where it runs. On GitHub they can be zoomed and moved. The full single diagram is [`docs/architecture.png`](docs/architecture.png) (source `docs/architecture.mmd`).
+
+### Request flow
+
+Green steps are code, orange steps use Claude Haiku 4.5, blue are stores.
+
+```mermaid
+flowchart TD
+    officer["Repairs officer<br/>report + up to 3 photos"] --> val
+    val["1 Validate<br/>file type, size, property"] --> guard
+    guard["2 Prompt-attack check<br/>Bedrock Guardrail, flags only"] --> ext
+    ext["3 Extract facts<br/>forced tool call, schema"] --> vis
+    ext -. "not a repair" .-> stop(["Case closed"])
+    vis["4 Read photos"] --> rules
+    rules["5 Priority and deadline rules<br/>RHP-1 to 15, Awaab's Law phase"] --> agent
+    agent["6 Agent with tools<br/>max 3 searches"] --> chk
+    agent -- "search_policy" --> ret
+    ret["Retrieval<br/>top 20, phase and status filter<br/>Haiku rerank to 4"] --> vec[("S3 Vectors index")]
+    chk["7 Output checks<br/>dates and priority match rules<br/>citations were retrieved"] --> case
+    case[("DynamoDB case")] --> review{"Officer approves<br/>or overrides"}
+
+    docs["Documents page<br/>PDF or DOCX upload"] --> ing
+    ing["Ingestion<br/>extract, label, chunk by heading<br/>embed only changed chunks"] --> vec
+    asst["Policy assistant<br/>follow-ups, context budget, memory"] --> ret
+
+    classDef code fill:#e8f4ea,stroke:#2e7d32,color:#1b3d1f
+    classDef model fill:#fff4e5,stroke:#b26a00,color:#4a2c00
+    classDef store fill:#e8eef9,stroke:#2f5aa8,color:#14284d
+    class val,rules,chk code
+    class guard,ext,vis,agent,ret,ing,asst model
+    class vec,case store
+```
+
+### Where it runs
+
+```mermaid
+flowchart LR
+    user["Officer's browser"] -- "HTTP<br/>my IP only" --> ec2
+    subgraph aws["AWS eu-west-2 London"]
+        ecr["ECR image"] -. "pull" .-> ec2
+        ec2["EC2 t3.small<br/>Docker, Flask, LangGraph<br/>IAM role, no keys"]
+        ec2 --> bedrock["Bedrock: Haiku 4.5,<br/>Titan Embeddings V2, Guardrail"]
+        ec2 --> vec[("S3 Vectors index")]
+        ec2 --> ddb[("DynamoDB cases")]
+        ec2 --> s3["S3 uploads<br/>private, 90-day expiry"]
+        ec2 --> disk[("Instance disk, SQLite<br/>users, documents, cache, memory")]
+        ec2 -. "config, secrets" .-> ssm["SSM Parameter Store"]
+        ec2 -. "logs" .-> cw["CloudWatch Logs"]
+    end
+    ec2 -. "masked traces" .-> ls["LangSmith EU"]
+```
+
+Deployed with 3 CloudFormation stacks (vectors, guardrail, app) and watched by AWS Budgets and Cost Anomaly Detection.
 
 ## What the final project adds
 
