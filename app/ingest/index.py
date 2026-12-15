@@ -84,7 +84,7 @@ class VectorIndex:
                                        keys=keys[i:i + MAX_BATCH])
 
 
-def vector_metadata(meta: DocumentMeta, chunk: Chunk) -> dict:
+def vector_metadata(meta: DocumentMeta, chunk: Chunk, signature: str | None = None) -> dict:
     labels = meta.labels
     md = {
         # filterable
@@ -101,6 +101,9 @@ def vector_metadata(meta: DocumentMeta, chunk: Chunk) -> dict:
         "title": meta.title,
         "source": meta.source,
         "version": meta.version,
+        # Which embedder made the vector. A different one changes this, so the vector is
+        # rewritten from fresh embeddings and two models never share an index (test plan AE1).
+        "embedder": signature[:16] if signature else None,
     }
     # S3 Vectors metadata has no null: leave unset values out.
     return {k: v for k, v in md.items() if v is not None and v != []}
@@ -109,7 +112,7 @@ def vector_metadata(meta: DocumentMeta, chunk: Chunk) -> dict:
 def sync_document(index: VectorIndex, embedder: CachedEmbedder, meta: DocumentMeta,
                   chunks: list[Chunk]) -> SyncStats:
     existing = index.list_document(meta.doc_id)
-    expected = {f"{meta.doc_id}#{c.chunk_id}": (c, vector_metadata(meta, c)) for c in chunks}
+    expected = {f"{meta.doc_id}#{c.chunk_id}": (c, vector_metadata(meta, c, embedder.signature)) for c in chunks}
     stats = SyncStats(chunks=len(chunks))
     embedded0, hits0 = embedder.embedded, embedder.cache_hits
 

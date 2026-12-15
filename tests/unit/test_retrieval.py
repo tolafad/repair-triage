@@ -244,3 +244,10 @@ def test_x_policy_place(policy_at, low, config, expected):
 def test_the_assistant_keeps_a_place_for_the_policy():
     from app.retrieval import ASSISTANT_CONFIG
     assert ASSISTANT_CONFIG is IMPROVED_POLICY
+
+
+def test_ae6_search_trace_records_query_embedding_tokens_and_cost():
+    search, q, log, titan = make_search(items(), scores([0.5] * 20))
+    search.search("black mould bedroom")
+    record = search.trace[-1]
+    assert record["embed_tokens"] == 3 and record["embed_cost_usd"] == pytest.approx(3 * 0.02 / 1e6)

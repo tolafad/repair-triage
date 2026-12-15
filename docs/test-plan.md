@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 15 Dec | No AWS, no model calls | **496 passed** (472 on 8 Dec; 24 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD) | Run `uv run python -m pytest -q` |
+| Unit tests | 15 Dec | No AWS, no model calls | **502 passed** (472 on 8 Dec; 30 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD, 6 in AE) | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -603,4 +603,21 @@ Found in a read-through of `app/ingest/chunk.py`, then measured with a throwaway
 | AD5 | A table that fits in one chunk, and the policy file (`kb/riverside-homes-repairs-policy.md`, 16 chunks, one 540-character table) | Same chunks and the same chunk IDs as before the fix, so nothing is re-embedded | Pass before and after; IDs saved before the change and compared after | Run 15 Dec: **PASS**: the 3-row table is one chunk, and the policy's 16 chunk IDs are identical before and after the change, so nothing needs re-embedding. Prediction right |
 
 **Also found on 15 Dec, while running the suite after the table change:** `test_l12_history_lists_every_version` failed once and passed on three reruns. The cause was the test helper `make_docx`: `zipfile.writestr(name, ...)` stamps the current time (2-second steps) into the zip, so two calls could give files differing by one byte, and the test compares file hashes. Not caused by the chunk change. The helper now uses a fixed timestamp; two full runs passed (496 each). It could have failed the pre-deploy test gate at random.
+
+## AE. Ingestion review: embeddings (15 Dec, predictions written before any test or fix)
+
+Found in a read-through of `app/ingest/embed.py`, `index.py` and `retrieval.py`. `PLAN-final.md` section 3 lists "refuse to mix embedding models in one index (embedding signature)" among the patterns adapted from the lab, but only the cache key used the signature.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| AE1 | A document synced with one embedder, then again with a **different model of the same dimensions** | Every vector is rewritten with fresh embeddings and carries the new embedder's signature; none of the old signature is left | **FAIL before the fix**: the vectors' metadata does not name the embedder, so each chunk counts as unchanged (0 embedded, 0 written) and the old model's vectors stay | Run 15 Dec: **FAIL before, as predicted** (0 written). **PASS after**: every vector rewritten with fresh embeddings (the cache key changes with the model), one signature left in the store. Prediction right |
+| AE2 | The same embedder syncs the same document again | 0 written, 0 embedded | Pass before and after (re-ingestion makes no duplicates) | Run 15 Dec: **PASS first run**: 0 written, 0 embedded, all unchanged, with the new signature in the metadata. Prediction right |
+| AE3 | Titan throttles twice, then answers | The vector is returned after two waits (2 s, 4 s); one successful call counted | **FAIL before the fix**: the first `ThrottlingException` is raised to the caller | Run 15 Dec: **FAIL before, as predicted** (here as a `TypeError` for the new `sleep` argument, so the test could not reach the behaviour). **PASS after**: waits 2 s and 4 s, third call succeeds. Prediction right |
+| AE4 | Titan answers `AccessDeniedException` | Raised at once, no retry, no wait (as for F2: access problems are not hidden) | Pass before and after | Run 15 Dec: **prediction wrong in the detail**: it failed before the fix, but only because the test passes `sleep`, which did not exist yet (same `TypeError` as AE3). **PASS after**: one attempt, no wait, error raised. The behaviour was already right; the test could not show it until the argument existed |
+| AE5 | Titan throttles on every attempt | Raised after `MAX_ATTEMPTS` (4) tries, with 3 waits | Passes after; before the fix it stops at the first attempt, so **FAIL** (1 request, not 4) | Run 15 Dec: also failed before for the same `TypeError`. **PASS after**: 4 attempts, waits 2, 4 and 8 s, then the error is raised |
+| AE6 | A search | The retrieval trace records the query's embedding tokens and cost (`embed_tokens`, `embed_cost_usd`) | **FAIL before the fix** (only `ms.embed` is recorded) | Run 15 Dec: **FAIL before, as predicted** (no `embed_tokens`). **PASS after**: 3 tokens and $0.00000006 for the test query. Prediction right |
+
+**Fix planned:** an `embedder` key (the first 16 characters of the signature) in each vector's metadata, written by `sync_document`; retry with backoff in `TitanEmbedder.embed` for the codes Bedrock already retries plus `ModelTimeoutException`; token and cost fields in the search record. Per-question cost totals still leave out the query embedding (about $0.0000004 each).
+
+**Not changed, noted:** the cache's SQLite connection and the `embedded` / `cache_hits` counters are shared between the request threads and the single background worker with no lock, so per-operation statistics can mix when two documents are processed at once; and a failure message stored on a document carries the raw AWS text, which for an access error can include the role ARN and account number.
 

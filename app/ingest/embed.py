@@ -11,11 +11,14 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import time
 from pathlib import Path
 
 import boto3
+from botocore.exceptions import ClientError
 
 from app import config
+from app.bedrock import RETRYABLE
 
 MODEL_ID = "amazon.titan-embed-text-v2:0"
 DIMENSIONS = 1024        # the same as Project 2's Knowledge Base, so baseline and improved embed alike
@@ -25,16 +28,21 @@ TITAN_DIMENSIONS = (256, 512, 1024)
 PRICE_PER_M_TOKENS = 0.02
 
 
+# The codes the chat model already retries, plus Titan's own timeout. Access and request errors
+# are never retried or hidden (as for the rerank, F2).
+RETRYABLE_CODES = RETRYABLE | {"ModelTimeoutException"}
+
+
 class EmbeddingError(Exception):
     pass
 
 
 class TitanEmbedder:
-    def __init__(self, client=None, model_id: str = MODEL_ID, dimensions: int = DIMENSIONS):
+    def __init__(self, client=None, model_id: str = MODEL_ID, dimensions: int = DIMENSIONS, sleep=time.sleep):
         if dimensions not in TITAN_DIMENSIONS:
             raise ValueError(f"Titan V2 supports {TITAN_DIMENSIONS} dimensions, not {dimensions}")
         self.client = client or boto3.client("bedrock-runtime", region_name=config.AWS_REGION)
-        self.model_id, self.dimensions = model_id, dimensions
+        self.model_id, self.dimensions, self.sleep = model_id, dimensions, sleep
         self.calls = 0
         self.input_tokens = 0
 
@@ -49,8 +57,16 @@ class TitanEmbedder:
 
     def embed(self, text: str) -> list[float]:
         body = {"inputText": text, "dimensions": self.dimensions, "normalize": True}
-        response = self.client.invoke_model(modelId=self.model_id, contentType="application/json",
-                                            accept="application/json", body=json.dumps(body))
+        for attempt in range(1, config.MAX_ATTEMPTS + 1):
+            try:
+                response = self.client.invoke_model(modelId=self.model_id, contentType="application/json",
+                                                    accept="application/json", body=json.dumps(body))
+                break
+            except ClientError as err:
+                code = err.response["Error"]["Code"]
+                if code not in RETRYABLE_CODES or attempt == config.MAX_ATTEMPTS:
+                    raise
+                self.sleep(config.RETRY_BASE_SECONDS * 2 ** (attempt - 1))   # 2 s, 4 s, 8 s
         payload = json.loads(response["body"].read())
         self.calls += 1
         self.input_tokens += payload.get("inputTextTokenCount", 0)
@@ -81,6 +97,10 @@ class CachedEmbedder:
         self.embedder, self.cache = embedder, cache
         self.embedded = 0
         self.cache_hits = 0
+
+    @property
+    def signature(self) -> str:
+        return self.embedder.signature
 
     def key(self, text: str) -> str:
         return hashlib.sha256(f"{self.embedder.signature}\n{text}".encode("utf-8")).hexdigest()

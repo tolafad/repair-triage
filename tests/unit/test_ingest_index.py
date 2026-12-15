@@ -208,3 +208,69 @@ def test_template_non_filterable_keys_match_code():
     block = template.split("NonFilterableMetadataKeys:")[1].split("\n\n")[0]
     assert re.findall(r"^\s+- (\w+)$", block, re.M) == list(NON_FILTERABLE)
     assert re.search(r"EmbeddingDimensions:\n(?:.*\n)*?\s+Default: (\d+)", template).group(1) == str(DIMENSIONS)
+
+
+# --- AE: embeddings review, 15 Dec (docs/test-plan.md section AE) ----------------------------------------
+
+from botocore.exceptions import ClientError  # noqa: E402
+
+
+def _client_error(code):
+    return ClientError({"Error": {"Code": code, "Message": "x"}}, "InvokeModel")
+
+
+class FlakyTitan(FakeTitan):
+    """Fails the first `failures` calls with `code`, then behaves like FakeTitan."""
+    def __init__(self, failures, code="ThrottlingException"):
+        super().__init__(DIM)
+        self.failures, self.code, self.attempts = failures, code, 0
+
+    def invoke_model(self, **kw):
+        self.attempts += 1
+        if self.attempts <= self.failures:
+            raise _client_error(self.code)
+        return super().invoke_model(**kw)
+
+
+def _sync(tmp_path, model_id="amazon.titan-embed-text-v2:0", store=None):
+    store = store or FakeVectors()
+    emb = CachedEmbedder(TitanEmbedder(client=FakeTitan(DIM), dimensions=DIM, model_id=model_id),
+                         EmbeddingCache(tmp_path / "cache.sqlite"))
+    stats = sync_document(VectorIndex(store, "b", "i"), emb, meta(), chunk_markdown(MD))
+    return stats, store
+
+
+def test_ae1_a_different_embedder_rewrites_every_vector(tmp_path):
+    first, store = _sync(tmp_path)
+    second, _ = _sync(tmp_path, model_id="other-model:1", store=store)
+    assert second.written == first.chunks and second.embedded == first.chunks and second.unchanged == 0
+    assert len({v["metadata"]["embedder"] for v in store.store.values()}) == 1
+
+
+def test_ae2_same_embedder_again_writes_nothing(tmp_path):
+    first, store = _sync(tmp_path)
+    again, _ = _sync(tmp_path, store=store)
+    assert (again.written, again.embedded, again.unchanged) == (0, 0, first.chunks)
+
+
+def test_ae3_throttling_is_retried_with_backoff():
+    waits = []
+    titan = FlakyTitan(failures=2)
+    vector = TitanEmbedder(client=titan, dimensions=DIM, sleep=waits.append).embed("hello")
+    assert len(vector) == DIM and titan.attempts == 3 and waits == [2.0, 4.0]
+
+
+def test_ae4_access_errors_are_not_retried():
+    waits = []
+    titan = FlakyTitan(failures=5, code="AccessDeniedException")
+    with pytest.raises(ClientError):
+        TitanEmbedder(client=titan, dimensions=DIM, sleep=waits.append).embed("hello")
+    assert titan.attempts == 1 and waits == []
+
+
+def test_ae5_gives_up_after_the_maximum_attempts():
+    waits = []
+    titan = FlakyTitan(failures=99)
+    with pytest.raises(ClientError):
+        TitanEmbedder(client=titan, dimensions=DIM, sleep=waits.append).embed("hello")
+    assert titan.attempts == 4 and waits == [2.0, 4.0, 8.0]

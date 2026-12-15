@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app import bm25
 from app.bedrock import Bedrock, BedrockRequestRejected, BedrockUnavailable, CallLog, forced_tool, tool_input
-from app.ingest.embed import TitanEmbedder
+from app.ingest.embed import PRICE_PER_M_TOKENS, TitanEmbedder
 from app.kb import Passage
 from app.rules.phases import phase_for
 
@@ -179,8 +179,11 @@ class DocumentSearch:
         record = {"query": query, "config": cfg.name, "filter": None, "retrieved": [],
                   "rerank": None, "fallback": None, "kept": [], "ms": {}}
         t0 = time.perf_counter()
+        tokens0 = self.embedder.input_tokens
         vector = self.embedder.embed(query)
         record["ms"]["embed"] = int((time.perf_counter() - t0) * 1000)
+        record["embed_tokens"] = self.embedder.input_tokens - tokens0
+        record["embed_cost_usd"] = record["embed_tokens"] * PRICE_PER_M_TOKENS / 1e6
 
         kw = {"vectorBucketName": self.index.bucket, "indexName": self.index.index, "topK": cfg.retrieve_k,
               "queryVector": {"float32": vector}, "returnMetadata": True, "returnDistance": True}
