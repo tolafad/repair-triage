@@ -769,3 +769,15 @@ Found by running `mask_text` over adversarial text while reviewing `app/tracing.
 
 **Not seen live after today's changes:** the masking change (AO) and the new search fields were not viewed in LangSmith EU again; the live traces (`evidence/40`, `41`, `51` to `53`) were taken before them.
 
+## AQ. First live check of the 15 Dec deploy (account 365880543401, `http://ec2-18-171-235-25.eu-west-2.compute.amazonaws.com`)
+
+| ID | Check | Prediction (written before) | Actual |
+|---|---|---|---|
+| AQ1 | `/health` | 200 with the new build's version | **PASS**: `{"ok":true,"version":"20261215-192254"}`, `X-Request-ID` header present. Prediction right |
+| AQ2 | Seeded registry on the instance (read-only, through Systems Manager) | 4 documents, policy at v11 | **PASS**: 4 documents, 14 versions, 7 tombstones; the three GOV.UK PDFs at v1, the policy at v11. Policy status and labels not read (output cut off) |
+| AQ3 | Assistant: "How long do I have to complete an emergency repair?" | A cited answer from the live index, about $0.011 | **PASS**: 24 hours, cited to RHP-4 [S2] and guidance page 65 [S4]; $0.0103, 2 model calls. Prediction right |
+| AQ4 | Triage case with a name, phone, email, postcode and property reference, viewed in LangSmith EU (project `gde-final-repair-triage`) | Every identifier masked, `Mrs O’Brien` fully masked; request ID on every span; about $0.03 | **PASS**: 20 spans, none of `Sarah`, `Jones`, `RH-10482`, `SE1 7PB`, `07700`, the email, `Brien` appear; `Mrs [NAME]`; one request ID on all spans; no errors; $0.0316, 10.1 s; query embedding 10 tokens, $0.0000002 recorded; `tool:get_property_history` traced; prompt versions `extraction_v3`, `agent_v2`, `rerank_v1` |
+| AQ5 | Same case: priority and review reasons | P2 or higher, **and a review flag for the repeat of the August repair** | **Priority P1 (within "or higher"); review reasons empty: the second half of the prediction was wrong.** Cause: not a fault. Rule 3 (`app/rules/priority.py`) gives P1 for a vulnerable household with symptoms and returns no review reason; a repeat (`recurring`) only raises damp and mould to P2 (rule 4), and P1 outranks it. The policy defines no review reason for a repeat repair, so I had assumed a rule that does not exist |
+
+**Not checked:** the policy's status and labels on the instance; whether the officer-facing summary mentions the August repair (the trace scan only found it in the echoed report text). The assistant trace (23:30) was listed but not scanned.
+
