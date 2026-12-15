@@ -7,6 +7,8 @@ then by size inside long sections. Differences, and why:
   is found by its section's meaning, and it makes citations readable;
 - each chunk keeps the page its text starts on, for PDF citations;
 - a heading with no body only extends the path (the lab glued it to the next body);
+- a table too long for one chunk is split between rows, and every chunk of it starts
+  with the table's header row (so a row is never cut and never loses its column names);
 - the size splitter is ours, not LangChain's: it packs whole paragraphs, then lines,
   then words, so no word is ever cut, and repeats ~`overlap` characters of the
   previous chunk at a word boundary.
@@ -26,6 +28,7 @@ OVERLAP = 150
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _PAGE = re.compile(r"^<!-- page (\d+) -->$")
+_TABLE_RULE = re.compile(r"^\|(\s*:?-+:?\s*\|)+\s*$")  # the |---|---| line under a header row
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,7 @@ class _Unit:
     sep: str           # what joins it to the previous unit: "\n\n", "\n" or " "
     text: str
     page: int | None
+    header: str | None = None   # a table row's header (header row + rule line), repeated on each chunk
 
 
 def chunk_markdown(markdown: str, size: int = SIZE, overlap: int = OVERLAP) -> list[Chunk]:
@@ -112,6 +116,16 @@ def _split_units(units: list[_Unit], limit: int) -> list[_Unit]:
         if len(u.text) <= limit:
             out.append(u)
             continue
+        lines = u.text.split("\n")
+        if len(lines) > 2 and all(l.startswith("|") for l in lines) and _TABLE_RULE.match(lines[1]):
+            header = "\n".join(lines[:2])
+            out.append(_Unit(u.sep, header, u.page))
+            for row in lines[2:]:
+                if len(row) <= limit:
+                    out.append(_Unit("\n", row, u.page, header))
+                else:  # a single row longer than a chunk: cut at words, as for any long line
+                    out.extend(_split_units([_Unit("\n", row, u.page)], limit))
+            continue
         for i, line in enumerate(u.text.split("\n")):
             sep = u.sep if i == 0 else "\n"
             if len(line) <= limit:
@@ -148,7 +162,8 @@ def _pack(units: list[_Unit], size: int, overlap: int) -> list[tuple[str, int | 
         if text and len(text) + len(u.sep) + len(u.text) > size:
             if fresh:
                 result.append((text, page))
-            text, page, fresh = _tail(text, overlap), None, False
+            # A table row starts the next chunk with its header; anything else with the overlap.
+            text, page, fresh = (u.header or _tail(text, overlap)), None, False
             if len(text) + len(u.sep) + len(u.text) > size:
                 text = ""
         if page is None:

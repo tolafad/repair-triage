@@ -45,7 +45,7 @@ Take your own or use openly licensed images (e.g. Wikimedia Commons; note the li
 
 | Run | Date | Setup | Result | Evidence |
 |---|---|---|---|---|
-| Unit tests | 15 Dec | No AWS, no model calls | **491 passed** (472 on 8 Dec; 9 added in section AA, 6 in AB, 4 in AC) | Run `uv run python -m pytest -q` |
+| Unit tests | 15 Dec | No AWS, no model calls | **496 passed** (472 on 8 Dec; 24 added on 15 Dec: 9 in section AA, 6 in AB, 4 in AC, 5 in AD) | Run `uv run python -m pytest -q` |
 | Triage regression | 29 Nov | The 32 Project 2 cases on our own index with filter and rerank | **32/32**, $0.77 | `evidence/37` |
 | Assistant evaluation | 28 Nov and 8 Dec | 23 turns in each of four configurations (section R) | baseline 17, filtered 21, **improved 22**, improved-k10 21 | `evidence/44-eval/` |
 | Deployment | 7 and 8 Dec | App on AWS, then torn down (section T) | T6 to T15 recorded; T9 exposed a wrong P1 (section V) | `evidence/45` to `57` |
@@ -191,6 +191,8 @@ Unit tests in `tests/unit/test_ingest_extract.py` (not to be confused with `test
 | I11 | Same Markdown chunked twice; then one paragraph edited | Same IDs both times; after the edit only the edited section's chunk IDs change (the basis of R6 re-embedding) | Pass | PASS; also the same text under another heading gets a different ID. Prediction right |
 | I12 | Real documents: policy DOCX and three PDFs | Policy: one section per RHP with readable paths, no chunk over 1,000 chars. PDFs: most chunks have a heading path; hazards-triage paths name the hazard; the contents page doesn't create headings | One fix likely, found when reading the real output | PASS (after I4 and I13). Policy DOCX: 16 chunks (one per RHP section plus the intro), 226 to 863 chars. Phase 1: 59 headings, 146 chunks; Phase 2: 68 headings, 180 chunks; hazards triage: 56 headings (8 hazards × 6 + parents), 115 chunks, 13 without a path (the general intro before the first hazard). All chunks ≤ 1,000 chars; median ~940 in PDFs. Reading the output found I13 |
 | I13 | Wrapped titles in real PDFs (`2.2 Buildings or land for which the landlord is` / `responsible`), found by reading I12 output, added 28 Nov | The lower-case short next line (≤ 60 chars) joins the heading | Not predicted: the gap was found in the real output | PASS: on the three PDFs, 33 headings were followed by a lower-case short line and all 33 were genuine continuations; none left after the fix. Old heading tests used a lower-case one-word placeholder body (`text`), which the rule rightly joined; placeholders capitalised |
+
+**Note added 15 Dec (section AD):** I7 to I9 check what each chunk looks like, not how many chunks an edit changes. A same-length edit changes 1 or 2 chunk IDs; text inserted or deleted in a section longer than about 1,000 characters moves every later chunk boundary and changes every chunk after it (7 of 7 in the AD3 measurement). Tables too long for one chunk are cut between rows and repeat their header row (AD4).
 
 ## J. Ingestion: metadata and labels (final project, R2/F7; written 28 Nov before the code)
 
@@ -587,4 +589,18 @@ Found in a read-through of `app/ingest/extract.py`; both confirmed first with a 
 | AC3 | An ordinary DOCX (UTF-8, no DTD) and the two H10 cases | Still extracts; H10 still refused | Pass before and after | Run 15 Dec: **PASS before and after** (with H10's two UTF-8 tests). Prediction right |
 
 **Fix planned:** refuse in the parser itself (a DOCTYPE handler on expat that raises), whatever the encoding; keep the byte search as a quick first filter. Heading pattern `^heading ?(\d)$`.
+
+## AD. Ingestion review: chunking (15 Dec, predictions written before any test or fix)
+
+Found in a read-through of `app/ingest/chunk.py`, then measured with a throwaway script (a 6,000-character section of 60 sentences, 7 chunks). No code fault: two limits the plan did not state.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| AD1 | Change one word (same length) anywhere in a long section | At most 2 chunks get a new ID (the edited chunk and the next, whose overlap repeats the edited tail) | Pass before and after (measured: 1, 2 and 1) | Run 15 Dec: **PASS first run** (`test_ad1_*`: three edits, at most 2 new IDs each). Prediction right |
+| AD2 | Insert a sentence at the **end** of a long section | Every earlier chunk keeps its ID | Pass before and after | Run 15 Dec: **PASS first run**: all earlier chunks keep their ID. Prediction right |
+| AD3 | Insert a sentence **near the start** of a long section | Chunks are re-cut, so most or all get new IDs. **This is a limit, not a goal:** greedy packing moves every later boundary (measured 7 of 7). The test pins the claim to what happens | Pass before and after (documented limit) | Run 15 Dec: **PASS first run**: 7 of 7 chunks new. Prediction right. Limit recorded in `PLAN-final.md` section 9 |
+| AD4 | A table too long for one chunk (20 rows, about 2,000 characters) | Every chunk of it starts with the header row and separator; no chunk starts or ends part-way through a row; every row appears exactly once; none over 1,000 characters | **FAIL before the fix**: measured on 15 Dec, chunks 1 and 2 began with half a row and had no header | Run 15 Dec: **FAIL before, as predicted**. **PASS after**: the table is cut between rows and each chunk starts with the header row and rule line (`_Unit.header`, used by `_pack` in place of the overlap). Prediction right |
+| AD5 | A table that fits in one chunk, and the policy file (`kb/riverside-homes-repairs-policy.md`, 16 chunks, one 540-character table) | Same chunks and the same chunk IDs as before the fix, so nothing is re-embedded | Pass before and after; IDs saved before the change and compared after | Run 15 Dec: **PASS**: the 3-row table is one chunk, and the policy's 16 chunk IDs are identical before and after the change, so nothing needs re-embedding. Prediction right |
+
+**Also found on 15 Dec, while running the suite after the table change:** `test_l12_history_lists_every_version` failed once and passed on three reruns. The cause was the test helper `make_docx`: `zipfile.writestr(name, ...)` stamps the current time (2-second steps) into the zip, so two calls could give files differing by one byte, and the test compares file hashes. Not caused by the chunk change. The helper now uses a fixed timestamp; two full runs passed (496 each). It could have failed the pre-deploy test gate at random.
 

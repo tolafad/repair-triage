@@ -243,3 +243,60 @@ def test_i12_guidance_pdfs_mostly_have_heading_paths(name):
     tops = [p.heading_path[0] for p in with_path]
     assert any(re.match(r"1\.? Introduction", t) for t in tops)
     assert all(c.page for c in chunks)
+
+
+# --- AD: chunking review, 15 Dec (docs/test-plan.md section AD) -----------------------------------------
+
+_SENTENCES = [f"Sentence number {i} says that the landlord must act within {i + 3} working days of the report."
+              for i in range(60)]
+
+
+def _section(sentences):
+    return "## RHP-4 Long section\n\n" + " ".join(sentences)
+
+
+def _ids(markdown):
+    return [c.chunk_id for c in chunk_markdown(markdown)]
+
+
+def test_ad1_same_length_edit_changes_at_most_two_chunks():
+    base = _ids(_section(_SENTENCES))
+    assert len(base) >= 6
+    for old, new in (("number 2 ", "number two "), ("number 30 ", "number thirty "), ("number 59 ", "number fifty-nine ")):
+        edited = _ids(_section([s.replace(old, new) for s in _SENTENCES]))
+        assert len(edited) == len(base) and len(set(edited) - set(base)) <= 2
+
+
+def test_ad2_insertion_at_the_end_keeps_every_earlier_chunk():
+    base = _ids(_section(_SENTENCES))
+    longer = _ids(_section(_SENTENCES + ["A last rule was added by the policy team."]))
+    assert set(base[:-1]) <= set(longer)
+
+
+def test_ad3_insertion_near_the_start_recuts_the_section():
+    """A limit, not a goal: packing is greedy, so every later boundary moves."""
+    base = _ids(_section(_SENTENCES))
+    new = _ids(_section(_SENTENCES[:2] + ["An extra rule was added here by the policy team."] + _SENTENCES[2:]))
+    assert len(set(new) - set(base)) >= len(base) - 1
+
+
+def _table(rows: int) -> str:
+    body = "\n".join(f"| P{i % 4 + 1} | Hazard type {i} with a fairly long description of the situation | {i + 1} working days |"
+                     for i in range(rows))
+    return "## Timescales\n\n| Priority | Description | Deadline |\n|---|---|---|\n" + body
+
+
+def test_ad4_long_table_chunks_repeat_the_header_and_keep_whole_rows():
+    chunks = chunk_markdown(_table(20))
+    assert len(chunks) >= 2
+    header = "| Priority | Description | Deadline |\n|---|---|---|"
+    for c in chunks:
+        assert c.text.startswith(header) and len(c.text) <= 1000
+        assert all(l.startswith("|") and l.endswith("|") for l in c.text.splitlines())
+    rows = [l for c in chunks for l in c.text.splitlines() if "Hazard type" in l]
+    assert len(rows) == 20 and len(set(rows)) == 20
+
+
+def test_ad5_short_table_is_one_chunk_and_unchanged():
+    chunks = chunk_markdown(_table(3))
+    assert len(chunks) == 1 and chunks[0].text.startswith("| Priority")

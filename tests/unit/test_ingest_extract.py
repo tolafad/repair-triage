@@ -50,9 +50,11 @@ def make_docx(body: str, prolog: str = "", styles: str = STYLES) -> bytes:
     doc = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>{prolog}<w:document {W}><w:body>{body}</w:body></w:document>'
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("[Content_Types].xml", "<Types/>")
-        z.writestr("word/document.xml", doc)
-        z.writestr("word/styles.xml", styles)
+        # A fixed timestamp: writestr() with a name stamps the current time (2-second steps), so
+        # two calls could differ by a byte and tests that compare file hashes would fail at random.
+        for name, content in (("[Content_Types].xml", "<Types/>"), ("word/document.xml", doc),
+                              ("word/styles.xml", styles)):
+            z.writestr(zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0)), content)
     return buf.getvalue()
 
 
