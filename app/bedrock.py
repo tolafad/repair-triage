@@ -14,12 +14,17 @@ from dataclasses import asdict, dataclass, field
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import (ClientError, ConnectionClosedError, ConnectTimeoutError, EndpointConnectionError,
+                                 ReadTimeoutError)
 
 from app import config
 
 RETRYABLE = {"ThrottlingException", "ServiceUnavailableException", "ModelNotReadyException",
              "InternalServerException"}
+# botocore's own network errors are not ClientErrors, so they were not retried and not hidden:
+# a read timeout (60 s) crashed the call instead of falling back (F2, test plan AJ).
+# Missing credentials and other botocore errors are deliberately not listed: they fail loudly.
+NETWORK_ERRORS = (ReadTimeoutError, ConnectTimeoutError, EndpointConnectionError, ConnectionClosedError)
 
 
 class BedrockError(Exception):
@@ -172,6 +177,12 @@ class Bedrock:
                 self.faults.maybe_fail()
                 response = self.client.converse(**kwargs)
                 break
+            except NETWORK_ERRORS as err:
+                call.error = f"{type(err).__name__}: {err}"[:300]
+                if attempt == config.MAX_ATTEMPTS:
+                    call.latency_ms = int((time.perf_counter() - start) * 1000)
+                    raise BedrockUnavailable(call.error) from err
+                self.sleep(config.RETRY_BASE_SECONDS * 2 ** (attempt - 1))   # 2s, 4s, 8s
             except ClientError as err:
                 code = err.response["Error"]["Code"]
                 call.error = f"{code}: {err.response['Error'].get('Message', '')}"

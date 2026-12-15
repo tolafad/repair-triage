@@ -18,7 +18,7 @@ import boto3
 from botocore.exceptions import ClientError
 
 from app import config
-from app.bedrock import RETRYABLE
+from app.bedrock import NETWORK_ERRORS, RETRYABLE
 
 MODEL_ID = "amazon.titan-embed-text-v2:0"
 DIMENSIONS = 1024        # the same as Project 2's Knowledge Base, so baseline and improved embed alike
@@ -62,6 +62,10 @@ class TitanEmbedder:
                 response = self.client.invoke_model(modelId=self.model_id, contentType="application/json",
                                                     accept="application/json", body=json.dumps(body))
                 break
+            except NETWORK_ERRORS:   # a timeout is retried like a throttle (test plan AJ5)
+                if attempt == config.MAX_ATTEMPTS:
+                    raise
+                self.sleep(config.RETRY_BASE_SECONDS * 2 ** (attempt - 1))
             except ClientError as err:
                 code = err.response["Error"]["Code"]
                 if code not in RETRYABLE_CODES or attempt == config.MAX_ATTEMPTS:

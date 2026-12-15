@@ -274,3 +274,22 @@ def test_ae5_gives_up_after_the_maximum_attempts():
     with pytest.raises(ClientError):
         TitanEmbedder(client=titan, dimensions=DIM, sleep=waits.append).embed("hello")
     assert titan.attempts == 4 and waits == [2.0, 4.0, 8.0]
+
+
+def test_aj5_titan_network_timeout_is_retried():
+    from botocore.exceptions import ReadTimeoutError
+
+    class TimingOutTitan(FakeTitan):
+        def __init__(self):
+            super().__init__(DIM)
+            self.attempts = 0
+
+        def invoke_model(self, **kw):
+            self.attempts += 1
+            if self.attempts == 1:
+                raise ReadTimeoutError(endpoint_url="https://bedrock")
+            return super().invoke_model(**kw)
+
+    waits, titan = [], TimingOutTitan()
+    assert len(TitanEmbedder(client=titan, dimensions=DIM, sleep=waits.append).embed("hello")) == DIM
+    assert titan.attempts == 2 and waits == [2.0]

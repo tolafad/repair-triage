@@ -97,3 +97,53 @@ def test_call_log_totals(monkeypatch):
     bedrock.converse("extraction", log, [])
     bedrock.converse("photo:a.png", log, [])
     assert log.total_cost_usd == pytest.approx(2 * cost_usd(1000, 200))
+
+
+# --- AJ: network errors are retried like throttling (docs/test-plan.md section AJ) -----------------------
+
+from botocore.exceptions import (ConnectTimeoutError, EndpointConnectionError, NoCredentialsError,  # noqa: E402
+                                 ReadTimeoutError)
+
+NETWORK_ERRORS = [lambda: ReadTimeoutError(endpoint_url="https://bedrock"),
+                  lambda: ConnectTimeoutError(endpoint_url="https://bedrock"),
+                  lambda: EndpointConnectionError(endpoint_url="https://bedrock")]
+
+
+class NetworkClient:
+    """Raises `errors` in order, then answers."""
+    def __init__(self, errors):
+        self.errors, self.calls = list(errors), 0
+
+    def converse(self, **kwargs):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        return OK
+
+
+@pytest.mark.parametrize("make_error", NETWORK_ERRORS)
+def test_aj3_permanent_network_error_raises_bedrock_unavailable(monkeypatch, make_error):
+    waits, log = [], CallLog()
+    client = NetworkClient([make_error() for _ in range(9)])
+    bedrock = Bedrock(client=client, model_id="test-model", sleep=waits.append)
+    monkeypatch.setenv("FAULT_INJECT", "")
+    with pytest.raises(BedrockUnavailable):
+        bedrock.converse("rerank", log, [])
+    assert client.calls == config.MAX_ATTEMPTS and log.calls[0].attempts == config.MAX_ATTEMPTS
+    assert waits == [2.0, 4.0, 8.0] and type(make_error()).__name__ in log.calls[0].error
+
+
+def test_aj2_one_timeout_then_success_is_retried(monkeypatch):
+    waits, log = [], CallLog()
+    client = NetworkClient([ReadTimeoutError(endpoint_url="https://bedrock")])
+    monkeypatch.setenv("FAULT_INJECT", "")
+    Bedrock(client=client, model_id="test-model", sleep=waits.append).converse("rerank", log, [])
+    assert client.calls == 2 and log.calls[0].attempts == 2 and log.calls[0].error is None and waits == [2.0]
+
+
+def test_aj4_missing_credentials_still_fail_at_once(monkeypatch):
+    client = NetworkClient([NoCredentialsError()])
+    monkeypatch.setenv("FAULT_INJECT", "")
+    with pytest.raises(NoCredentialsError):
+        Bedrock(client=client, model_id="test-model", sleep=lambda s: None).converse("x", CallLog(), [])
+    assert client.calls == 1

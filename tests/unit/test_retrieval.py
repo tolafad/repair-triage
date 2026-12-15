@@ -251,3 +251,25 @@ def test_ae6_search_trace_records_query_embedding_tokens_and_cost():
     search.search("black mould bedroom")
     record = search.trace[-1]
     assert record["embed_tokens"] == 3 and record["embed_cost_usd"] == pytest.approx(3 * 0.02 / 1e6)
+
+
+# --- AJ1: a network timeout in the rerank is a fallback, not a crash (docs/test-plan.md section AJ) -------
+
+from botocore.exceptions import ConnectTimeoutError, EndpointConnectionError, ReadTimeoutError  # noqa: E402
+
+
+class _NetworkDown:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def converse(self, **kw):
+        raise self.exc
+
+
+@pytest.mark.parametrize("exc", [ReadTimeoutError(endpoint_url="https://bedrock"),
+                                 ConnectTimeoutError(endpoint_url="https://bedrock"),
+                                 EndpointConnectionError(endpoint_url="https://bedrock")])
+def test_aj1_network_error_in_rerank_falls_back_and_is_recorded(exc):
+    search, _, _, _ = make_search(items(), client=_NetworkDown(exc))
+    assert [p.uri for p in search.search("q")] == ["doc#0", "doc#1", "doc#2", "doc#3"]
+    assert "BedrockUnavailable" in search.trace[0]["fallback"] and type(exc).__name__ in search.trace[0]["fallback"]
