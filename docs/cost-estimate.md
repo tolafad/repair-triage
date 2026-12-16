@@ -43,14 +43,23 @@ The other case is the injected model failure (E12), which costs $0.0001.
 
 Mean over the same 23 turns for each retrieval configuration (`evidence/44-eval/assistant_v2/`).
 
-| | baseline | filtered (no rerank) | improved (default) | improved-k10 |
+| | baseline | filtered (no rerank) | improved (triage default) | improved-k10 |
 |---|---|---|---|---|
 | Cost per answer | $0.0032 | $0.0032 | **$0.0111** | $0.0077 |
 | Turns passed | 17/23 | 21/23 | **22/23** | 21/23 |
 
-The default costs 3.5 times `filtered` for one more correct answer in 23. Changing the `RETRIEVAL` setting is the first saving to make if volume made it matter. It has not been measured on the triage cases without rerank.
+`improved` costs 3.5 times `filtered` for one more correct answer in 23. Changing the `RETRIEVAL` setting is the first saving to make if volume made it matter. It has not been measured on the triage cases without rerank.
 
-The two later configurations cost about the same as `improved`: `improved-policy`, the assistant's default, $0.0111 an answer, and `hybrid` $0.0109 (8 Dec).
+The three later configurations cost about the same as `improved`:
+
+| | improved-policy (the assistant's default) | hybrid | hybrid-policy |
+|---|---|---|---|
+| Cost per answer | **$0.0111** | $0.0109 | $0.0109 |
+| Turns passed | 22/23 | 22/23 | 22/23 |
+| Median time | 3.0 s (8 Dec), 3.1 s (15 Dec) | 3.7 s | 3.2 s |
+| Run | 8 Dec; re-run 15 Dec, $0.2542 | 8 Dec | 16 Dec, $0.2506 (`evidence/70-hybrid-policy-16dec/`) |
+
+One search costs about **$0.008**, nearly all of it the rerank (measured on the live index on 16 Dec: $0.0079 with keyword search, $0.008 without). Embedding the question is about 10 tokens, **$0.0000002** a search; the trace records it, and it is not added to the totals. An assistant answer is a search plus the answer: two model calls, $0.0103 to $0.0110 on the deployed instance (16 Dec, three questions).
 
 ## 3. Documents: labelling and embedding
 
@@ -60,6 +69,8 @@ The two later configurations cost about the same as `improved`: `improved-policy
 | Embed all 457 chunks, 85,626 tokens (`evidence/30-sync-first-run.json`) | $0.0017 |
 | Sync again with nothing changed (`evidence/31-sync-second-run.json`) | $0 embedded: 0 chunks |
 | Replace the policy with a version that changes one timescale | only the 3 changed chunks embedded |
+| Resync the live index from the registry (15 Dec, twice, `evidence/64`, `65`) | first run 457 vectors written, 0 embedded, 457 cache hits; second run 0 written. **$0** |
+| Update cases U1 to U5 re-run after the ingestion fixes (15 Dec, `evidence/68-rerun-15dec/`) | answers $0.078 measured; about $0.10 for the run (estimate) |
 
 Unchanged text is never embedded twice (F9).
 
@@ -77,6 +88,8 @@ Unchanged text is never embedded twice (F9).
 
 The final project's app was up for under 4 hours (7 to 8 Dec), about $0.11 of hosting by this rate.
 
+It was deployed again on 15 Dec (build `20261215-192254`, account 365880543401, instance `i-078551212f0b4cd18`) for the live checks in test plan AQ and AR. **It was still running when this was written (16 Dec); at $0.72 a day, add the hours it stays up until `teardown-app.ps1` is run.** One triage case on it cost $0.0316 (no photo; inside the $0.017 to $0.032 range above, at the top).
+
 **Kept after teardown:** the S3 Vectors index (457 vectors) and the Guardrail, which is billed per use. Their idle cost is negligible at this size (estimate).
 
 ## 5. Monthly scenarios
@@ -91,6 +104,20 @@ Assumptions, not measurements: the server runs all month; a report costs $0.029 
 **LangSmith:** one trace per report or question, about 1,500 to 1,650 a month here, within the 5,000 included. A team would need more seats (Plus: $39 a seat a month).
 
 Model cost grows with volume; hosting does not until one instance is no longer enough.
+
+## 5b. What the 15 and 16 Dec re-checks cost
+
+All on account 365880543401 with the `personal` profile. Model-call costs are measured from the trace or the run summary; the update-case re-run is an estimate.
+
+| Check | Cost |
+|---|---|
+| Live retrieval check, 10 searches (`evidence/67`) | $0.0399 |
+| Update cases U1 to U5 re-run | about $0.10 (estimate) |
+| 23-turn evaluation after the history change (`evidence/69`) | $0.2542 |
+| 23-turn evaluation, `hybrid-policy` (`evidence/70`) | $0.2506 |
+| Searches probing the contained-leak question (vector 5, hybrid 4, `hybrid-policy` 3) | about $0.07 |
+| On the deployed app: three assistant answers and one triage case | $0.0426 |
+| **Total** | **about $0.80, plus hosting** |
 
 ## 6. Traps avoided
 
