@@ -43,14 +43,23 @@ The other case is the injected model failure (E12), which costs $0.0001.
 
 Mean over the same 23 turns for each retrieval configuration (`evidence/44-eval/assistant_v2/`).
 
-| | baseline | filtered (no rerank) | improved (default) | improved-k10 |
+| | baseline | filtered (no rerank) | improved (triage default) | improved-k10 |
 |---|---|---|---|---|
 | Cost per answer | $0.0032 | $0.0032 | **$0.0111** | $0.0077 |
 | Turns passed | 17/23 | 21/23 | **22/23** | 21/23 |
 
-The default costs 3.5 times `filtered` for one more correct answer in 23. Changing the `RETRIEVAL` setting is the first saving to make if volume made it matter. It has not been measured on the triage cases without rerank.
+`improved` costs 3.5 times `filtered` for one more correct answer in 23. Changing the `RETRIEVAL` setting is the first saving to make if volume made it matter. It has not been measured on the triage cases without rerank.
 
-The two later configurations cost about the same as `improved`: `improved-policy`, the assistant's default, $0.0111 an answer, and `hybrid` $0.0109 (8 Dec).
+The three later configurations cost about the same as `improved`:
+
+| | improved-policy (the assistant's default) | hybrid | hybrid-policy |
+|---|---|---|---|
+| Cost per answer | **$0.0111** | $0.0109 | $0.0109 |
+| Turns passed | 22/23 | 22/23 | 22/23 |
+| Median time | 3.0 s (8 Dec), 3.1 s (15 Dec) | 3.7 s | 3.2 s |
+| Run | 8 Dec; re-run 15 Dec, $0.2542 | 8 Dec | 16 Dec, $0.2506 (`evidence/70-hybrid-policy-16dec/`) |
+
+One search costs about **$0.008**, nearly all of it the rerank (measured on the live index on 16 Dec: $0.0079 with keyword search, $0.008 without). Embedding the question is about 10 tokens, **$0.0000002** a search; the trace records it, and it is not added to the totals. An assistant answer is a search plus the answer: two model calls, $0.0103 to $0.0110 on the deployed instance (16 Dec, three questions).
 
 ## 3. Documents: labelling and embedding
 
@@ -60,6 +69,8 @@ The two later configurations cost about the same as `improved`: `improved-policy
 | Embed all 457 chunks, 85,626 tokens (`evidence/30-sync-first-run.json`) | $0.0017 |
 | Sync again with nothing changed (`evidence/31-sync-second-run.json`) | $0 embedded: 0 chunks |
 | Replace the policy with a version that changes one timescale | only the 3 changed chunks embedded |
+| Resync the live index from the registry (15 Dec, twice, `evidence/64`, `65`) | first run 457 vectors written, 0 embedded, 457 cache hits; second run 0 written. **$0** |
+| Update cases U1 to U5 re-run after the ingestion fixes (15 Dec, `evidence/68-rerun-15dec/`) | answers $0.078 measured; about $0.10 for the run (estimate) |
 
 Unchanged text is never embedded twice (F9).
 
@@ -77,6 +88,10 @@ Unchanged text is never embedded twice (F9).
 
 The final project's app was up for under 4 hours (7 to 8 Dec), about $0.11 of hosting by this rate.
 
+It was deployed twice more (stack times from CloudFormation, UTC): 8 to 9 Dec for about 1.0 hour, and **15 to 16 Dec for 6.2 hours** (19:24 to 01:39; build `20261215-192254`, account 365880543401) for the live checks in test plan AQ and AR. One triage case on the last one cost $0.0316 (no photo; inside the $0.017 to $0.032 range above, at the top).
+
+**Hosting so far: about 11 hours in three deployments, about $0.33** at $0.03 an hour (3.8 h + 1.0 h + 6.2 h). Computed from the stack times and the daily rate, not read from the bill.
+
 **Kept after teardown:** the S3 Vectors index (457 vectors) and the Guardrail, which is billed per use. Their idle cost is negligible at this size (estimate).
 
 ## 5. Monthly scenarios
@@ -92,6 +107,20 @@ Assumptions, not measurements: the server runs all month; a report costs $0.029 
 
 Model cost grows with volume; hosting does not until one instance is no longer enough.
 
+## 5b. What the 15 and 16 Dec re-checks cost
+
+All on account 365880543401 with the `personal` profile. Model-call costs are measured from the trace or the run summary; the update-case re-run is an estimate.
+
+| Check | Cost |
+|---|---|
+| Live retrieval check, 10 searches (`evidence/67`) | $0.0399 |
+| Update cases U1 to U5 re-run | about $0.10 (estimate) |
+| 23-turn evaluation after the history change (`evidence/69`) | $0.2542 |
+| 23-turn evaluation, `hybrid-policy` (`evidence/70`) | $0.2506 |
+| Searches probing the contained-leak question (vector 5, hybrid 4, `hybrid-policy` 3: 12 searches at $0.008) | about $0.10 |
+| On the deployed app: three assistant answers and one triage case ($0.0318 and $0.0316) | $0.0634 |
+| **Total** | **about $0.80, plus about $0.33 of hosting for all three deployments** |
+
 ## 6. Traps avoided
 
 - **OpenSearch Serverless** as the vector store carries a standing cost even when idle. **S3 Vectors** does not need a running service.
@@ -106,6 +135,6 @@ Model cost grows with volume; hosting does not until one instance is no longer e
 .\infra\teardown-vectors.ps1   -AwsProfile personal   # S3 Vectors bucket and index
 ```
 
-The app was torn down on 8 Dec (test plan T14); only the vectors and Guardrail stacks remain. Project 2's Knowledge Base is not managed from this repository.
+The app was torn down on 8 Dec (test plan T14) and again on 16 Dec at 01:39 UTC (checked: no stack, instance, address, image, table, bucket, log group, security group or role left). Only the vectors and Guardrail stacks remain, with their SSM parameters (`/gde-final/guardrail-id`, `guardrail-version`, `vector-bucket`, `vector-index`) and the LangSmith key. Project 2's Knowledge Base is not managed from this repository.
 
 The account-level budget and anomaly alerts (`infra/account-guardrails.yaml`) are deliberately kept: they protect the account, not this project.

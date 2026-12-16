@@ -2,13 +2,71 @@
 
 GDE AI Engineering course, final project (a continuation of Project 2) · Tola Fadahunsi · December 2026
 
+![A tenant reports black mould and a coughing three-year-old; Repair Triage answers P1 Emergency, make safe within 24 hours, citing policy RHP-6](docs/hero.svg)
+
 A staff tool for the repairs officers of a UK social landlord. A tenant's repair report (their own words, up to three photos) goes in. Out comes a triage case for a person to decide: the **priority and legal deadline**, the **hazards found in the text and photos**, a **summary that cites the policy it relies on**, the **questions to ask the tenant**, and **why a person needs to look**. The officer approves or overrides. A separate **policy assistant** answers officers' follow-up questions from the same documents.
 
 The landlord, **Riverside Homes, is fictional** and so are its tenants and homes. The law is real: Awaab's Law sets deadlines for social landlords in England (emergency hazards made safe within 24 hours, significant hazards investigated within 10 working days).
 
-**Architecture:** `docs/architecture.png` · **Plan and decisions:** `docs/PLAN-final.md` · **Test plan:** `docs/test-plan.md` · **Evaluation:** `docs/evaluation.md` · **Cost and cleanup:** `docs/cost-estimate.md`
+**Plan and decisions:** `docs/PLAN-final.md` · **Test plan:** `docs/test-plan.md` · **Evaluation:** `docs/evaluation.md` · **Cost and cleanup:** `docs/cost-estimate.md`
 
-![Architecture](docs/architecture.png)
+## Architecture
+
+![Architecture: prepare the evidence, triage a report, ask the policy assistant](docs/architecture-card.svg)
+
+The two diagrams below show more detail: what happens to a report, then where it runs. On GitHub they can be zoomed and moved. The full single diagram is [`docs/architecture.png`](docs/architecture.png) (source `docs/architecture.mmd`).
+
+### Request flow
+
+Green steps are code, orange steps use Claude Haiku 4.5, blue are stores.
+
+```mermaid
+flowchart TD
+    officer["Repairs officer<br/>report + up to 3 photos"] --> val
+    val["1 Validate<br/>file type, size, property"] --> guard
+    guard["2 Prompt-attack check<br/>Bedrock Guardrail, flags only"] --> ext
+    ext["3 Extract facts<br/>forced tool call, schema"] --> vis
+    ext -. "not a repair" .-> stop(["Case closed"])
+    vis["4 Read photos"] --> rules
+    rules["5 Priority and deadline rules<br/>RHP-1 to 15, Awaab's Law phase"] --> agent
+    agent["6 Agent with tools<br/>max 3 searches"] --> chk
+    agent -- "search_policy" --> ret
+    ret["Retrieval<br/>top 20, phase and status filter<br/>Haiku rerank to 4"] --> vec[("S3 Vectors index")]
+    chk["7 Output checks<br/>dates and priority match rules<br/>citations were retrieved"] --> case
+    case[("DynamoDB case")] --> review{"Officer approves<br/>or overrides"}
+
+    docs["Documents page<br/>PDF or DOCX upload"] --> ing
+    ing["Ingestion<br/>extract, label, chunk by heading<br/>embed only changed chunks"] --> vec
+    asst["Policy assistant<br/>follow-ups, context budget, memory"] --> ret
+
+    classDef code fill:#e8f4ea,stroke:#2e7d32,color:#1b3d1f
+    classDef model fill:#fff4e5,stroke:#b26a00,color:#4a2c00
+    classDef store fill:#e8eef9,stroke:#2f5aa8,color:#14284d
+    class val,rules,chk code
+    class guard,ext,vis,agent,ret,ing,asst model
+    class vec,case store
+```
+
+### Where it runs
+
+```mermaid
+flowchart LR
+    user["Officer's browser"] -- "HTTP<br/>my IP only" --> ec2
+    subgraph aws["AWS eu-west-2 London"]
+        ecr["ECR image"] -. "pull" .-> ec2
+        ec2["EC2 t3.small<br/>Docker, Flask, LangGraph<br/>IAM role, no keys"]
+        ec2 --> bedrock["Bedrock: Haiku 4.5,<br/>Titan Embeddings V2, Guardrail"]
+        ec2 --> vec[("S3 Vectors index")]
+        ec2 --> ddb[("DynamoDB cases")]
+        ec2 --> s3["S3 uploads<br/>private, 90-day expiry"]
+        ec2 --> disk[("Instance disk, SQLite<br/>users, documents, cache, memory")]
+        ec2 -. "config, secrets" .-> ssm["SSM Parameter Store"]
+        ec2 -. "logs" .-> cw["CloudWatch Logs"]
+    end
+    ec2 -. "masked traces" .-> ls["LangSmith EU"]
+```
+
+Deployed with 3 CloudFormation stacks (vectors, guardrail, app) and watched by AWS Budgets and Cost Anomaly Detection.
 
 ## What the final project adds
 
@@ -18,7 +76,7 @@ The landlord, **Riverside Homes, is fictional** and so are its tenants and homes
 | **R2 Automated ingestion and labelling** | Upload a PDF or DOCX: text extracted to Markdown, a validated JSON metadata file, labels from Haiku from fixed lists, chunks by heading, embeddings, index update. Retrieval is filtered by status and Awaab's Law phase; a person can correct labels (never overwritten) and the page shows processing state, errors and a "needs label review" warning | `app/ingest/`, Documents page, `docs/labels.md` | Test plan H to L, N, AA to AC; `evidence/29`, `32`, `33` |
 | **R3 Context and memory** | Assistant threads owned by one user, follow-ups rewritten as standalone questions, a context budget, summaries of older turns (never treated as evidence), saved preferences, clear memory | `app/assistant.py`, Assistant and Settings pages | Test plan P; user isolation in `docs/evaluation.md` |
 | **R4 Observability** | LangSmith EU traces with spans for each step, search, tool call and model call: tokens, cost, latency, prompt version, request ID. Identifiers are masked before sending | `app/tracing.py` | Test plan Q (one poor result explained from its trace: Q12) |
-| **R5 Evaluation** | 31 cases, six retrieval configurations on the same questions (results also in LangSmith as experiments, `tools/eval_upload.py`), predictions written before each run | `tools/eval.py`, `tests/eval_cases.json` | `docs/evaluation.md`, test plan R |
+| **R5 Evaluation** | 31 cases, seven retrieval configurations on the same questions (the first six also in LangSmith as experiments, `tools/eval_upload.py`; `hybrid-policy` was added on 16 Dec and is not uploaded), predictions written before each run | `tools/eval.py`, `tests/eval_cases.json` | `docs/evaluation.md`, test plan R |
 | **R6 Document updates and re-embedding** | Replace, archive, restore or delete a document. A chunk is re-embedded when its embedding input changes and reused otherwise (an insertion in a long section moves the later chunk boundaries, so those are re-embedded too); the same file uploaded again is refused | `app/ingest/service.py`, `embed.py`, `index.py` | Test plan K, L, R8 and AD; `evidence/30`, `31`, `docs/evaluation.md` (U1 to U5) |
 
 ## The one design rule
@@ -77,7 +135,7 @@ Decisions and their reasons: `docs/PLAN-final.md` (F1 to F16) and `docs/PLAN.md`
 app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, bm25.py, assistant.py, tracing.py, users.py
 infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
 kb/             source documents (policy + 3 GOV.UK PDFs)
-tests/unit/     534 unit tests (no AWS, no model calls)
+tests/unit/     536 unit tests (no AWS, no model calls)
 tests/cases.json       34 triage cases run against the real model by tools/triage_local.py
 tests/eval_cases.json  31 assistant evaluation cases run by tools/eval.py
 tests/docs/     test documents for updates and injection
@@ -98,7 +156,7 @@ Needs: PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI 
 
 ```powershell
 uv sync                                   # installs the locked dependencies into .venv
-uv run python -m pytest -q                # 534 passed; no AWS needed
+uv run python -m pytest -q                # 536 passed; no AWS needed
 
 $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools/users.py add <username> --role editor    # once per user; hidden password prompt
@@ -176,7 +234,7 @@ Same index, answer prompt and four passages per answer; only how the four are ch
 | Cost per answer | $0.0032 | $0.0032 | $0.0111 | $0.0077 |
 
 - **The phase filter does most of the work on pass rate.** Rerank moves the right passage to the top and nets one more correct answer, for 3.5 times the cost.
-- **Two later configurations** also passed 22: `improved-policy` (one passage kept for the landlord's policy), now the **assistant's default**, and `hybrid` (keyword plus vector), which ranked lower and was slower, so it is not used.
+- **Two later configurations** also passed 22: `improved-policy` (one passage kept for the landlord's policy), now the **assistant's default**, and `hybrid` (keyword plus vector), which ranked lower and was slower, so it is not used. A third, `hybrid-policy` (both together), was tried on 16 Dec: it also passed 22 and also ranked lower (MRR 0.864), so the default stays `improved-policy`.
 - **Behaviour cases passed:** document replacement changes the answer, no duplicates on re-upload, injection inside a document, failures and user isolation.
 - **Triage:** all 34 cases passed on 8 Dec (`evidence/59-full-run-extraction-v3/`).
 - **Prompts changed for measured failures:** `assistant_v2` (the model was not told today's date) and `extraction_v3` (a health condition was read as a symptom, giving P1 instead of P2).
