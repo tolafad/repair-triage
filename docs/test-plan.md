@@ -805,3 +805,15 @@ The question that failed in AR3: "How many working days do we have to complete a
 | AS3 | Same results in the 3 runs? | Same kept set each time (as in the 4 vector-only runs) | Run 16 Dec: **PASS**, identical in all 4 searches |
 | AS4 | Cost and time | About $0.008 a search; about 1 s slower than `improved` (8 Dec figure 0.9 s) | Run 16 Dec: $0.0079 a search (4 searches, $0.032); keyword step 0.3 to 0.7 s, rerank 1.3 to 1.4 s. Cost right; I did not measure `improved` alongside, so the extra time is not compared. **Result: hybrid fixes this question.** Not shown to be better overall: on the 23-turn evaluation (8 Dec) it gained nothing, and it lists the whole index on every search. Not made a default |
 
+## AT. `hybrid-policy`: keyword search plus the reserved policy place (16 Dec, predictions written before any code or run)
+
+Why: `hybrid` found the RHP-8 passage that the vector search missed (AS), but it has no reserved policy place, and on the 23 turns it gave a lower ranking (MRR 0.864 against 0.974, Y6). `improved-policy` is the assistant's default. The two settings are independent flags in `SearchConfig`, so the new configuration `hybrid-policy` is both together: BM25 results fused in before the rerank, then one place kept for the landlord's policy.
+
+| ID | Case | Expected | Prediction | Actual |
+|---|---|---|---|---|
+| AT1 | `CONFIGS` and the config's flags | `hybrid-policy` exists with `hybrid=True` and `reserve_policy=True`; the set of config names now has 7 | **FAIL before the code** (no such config) | |
+| AT2 | A policy passage found only by keyword, scored 0.5 (just above `POLICY_MIN_SCORE`) while four guidance passages score higher | `hybrid-policy` keeps it in 4th place and records it as `reserved`; `hybrid` does not keep it | **FAIL before the code**; passes after | |
+| AT3 | **Live**: the contained-leak question, 3 searches | RHP-8 kept in all 3 (as `hybrid` did in AS) | Pass | |
+| AT4 | **Live**: `tools/eval.py --config hybrid-policy`, the same 23 turns, about $0.25 | **22/23** (M1 still the failure, as in every run), retrieval 19/19, facts 19/19, citations valid 23/23, wrong-phase 0. **MRR between 0.86 and 0.97, most likely about 0.9**: the keyword results caused the drop in Y6 and the reserved place does not undo it. p50 about 3.7 s (hybrid) rather than 3.1 s. Cost about $0.011 an answer. The `improved-policy` and `hybrid` kept-passage sets differ in at least 2 turns | | 
+| AT5 | Decision rule (written now so I do not choose it afterwards) | Make `hybrid-policy` the assistant's default **only if** it keeps 22/23 and 19/19 **and** MRR is within 0.03 of `improved-policy` (0.974) **and** p50 is under 4 s. Otherwise keep `improved-policy` and record the contained-leak question as a known limit | | |
+
