@@ -10,6 +10,8 @@ The landlord, **Riverside Homes, is fictional** and so are its tenants and homes
 
 **Plan and decisions:** `docs/PLAN-final.md` · **Test plan:** `docs/test-plan.md` · **Evaluation:** `docs/evaluation.md` · **Cost and cleanup:** `docs/cost-estimate.md`
 
+**Evidence:** the docs cite run outputs and screenshots as `evidence/NN-...`. That folder is shared separately (the link is in the submission email) and is not tracked in git, so those paths do not open from this repository alone.
+
 ## Architecture
 
 ![Architecture: prepare the evidence, triage a report, ask the policy assistant](docs/architecture-card.svg)
