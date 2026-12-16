@@ -17,6 +17,7 @@ Configurations (F12): "baseline" = vector top TOP_N, no filter, no rerank;
 "filtered" = the filter, vector top TOP_N, no rerank (R1: rerank off, to compare with "improved");
 "improved-policy" = "improved" with one place kept for the landlord's policy;
 "hybrid" = "improved" with BM25 keyword results fused in before rerank (app/bm25.py);
+"hybrid-policy" = "hybrid" and "improved-policy" together;
 "improved" = filter + retrieve RETRIEVE_K + rerank to TOP_N; "improved-k10" = the same
 retrieving 10 (half the rerank cost).
 """
@@ -73,7 +74,10 @@ IMPROVED_POLICY = SearchConfig("improved-policy", use_filter=True, rerank=True, 
 POLICY_MIN_SCORE = 0.5   # a policy passage the reranker scored lower is not worth a place
 # "improved" with keyword search added: the two result lists are fused before rerank (F14).
 HYBRID = SearchConfig("hybrid", use_filter=True, rerank=True, retrieve_k=RETRIEVE_K, hybrid=True)
-CONFIGS = {c.name: c for c in (BASELINE, FILTERED, IMPROVED, IMPROVED_K10, IMPROVED_POLICY, HYBRID)}
+# Keyword search and the reserved policy place together (test plan AT, 16 Dec).
+HYBRID_POLICY = SearchConfig("hybrid-policy", use_filter=True, rerank=True, retrieve_k=RETRIEVE_K,
+                             reserve_policy=True, hybrid=True)
+CONFIGS = {c.name: c for c in (BASELINE, FILTERED, IMPROVED, IMPROVED_K10, IMPROVED_POLICY, HYBRID, HYBRID_POLICY)}
 ASSISTANT_CONFIG = IMPROVED_POLICY   # the policy assistant's default (test plan X6); triage uses RETRIEVAL
 
 

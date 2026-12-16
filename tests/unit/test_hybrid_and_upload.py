@@ -95,3 +95,34 @@ def test_z3_one_dataset_and_one_experiment_per_configuration():
     eval_upload.upload(Client(), runs)
     assert len(made) == 1
     assert experiments == [("baseline", eval_upload.DATASET, 0.0), ("improved", eval_upload.DATASET, 1.0)]
+
+
+# --- AT1, AT2: hybrid-policy = keyword search + the reserved policy place (docs/test-plan.md section AT) ---
+
+
+def test_at1_hybrid_policy_is_both_flags_and_is_registered():
+    from app.retrieval import CONFIGS
+    cfg = CONFIGS["hybrid-policy"]
+    assert cfg.hybrid and cfg.reserve_policy and cfg.rerank and cfg.use_filter
+    assert set(CONFIGS) == {"baseline", "filtered", "improved", "improved-k10", "improved-policy", "hybrid",
+                            "hybrid-policy"}
+
+
+def test_at2_a_policy_passage_found_only_by_keyword_takes_the_fourth_place():
+    from app.retrieval import CONFIGS
+    found = corpus()
+    found[25] = ("doc#25", {**found[25][1], "category": "landlord_policy"})
+    found = [(k, md if k == "doc#25" else {**md, "category": "legislation_guidance"}) for k, md in found]
+
+    def search_with(config, score_list):
+        search, *_ = make_search(found, scores(score_list), config=config)
+        search.index.client = FakeHybridIndex(found)
+        return search, [p.uri for p in search.search("what does RHP-99 say")]
+
+    probe, _ = search_with(CONFIGS["hybrid"], [0.5] * 20)
+    pos = [r["key"] for r in probe.trace[0]["retrieved"]].index("doc#25")
+    score_list = [0.5 if i == pos else round(0.95 - 0.01 * i, 2) for i in range(20)]
+    _, plain = search_with(CONFIGS["hybrid"], score_list)
+    kept_search, kept = search_with(CONFIGS["hybrid-policy"], score_list)
+    assert "doc#25" not in plain
+    assert len(kept) == 4 and kept[-1] == "doc#25" and kept_search.trace[0]["reserved"] == "doc#25"

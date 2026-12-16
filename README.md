@@ -135,7 +135,7 @@ Decisions and their reasons: `docs/PLAN-final.md` (F1 to F16) and `docs/PLAN.md`
 app/            web app (web.py, web_documents.py, web_assistant.py, templates/), workflow, model steps, prompts/, rules/, ingest/, retrieval.py, bm25.py, assistant.py, tracing.py, users.py
 infra/          CloudFormation templates and deploy/teardown scripts (vectors, guardrail, app, account budget)
 kb/             source documents (policy + 3 GOV.UK PDFs)
-tests/unit/     534 unit tests (no AWS, no model calls)
+tests/unit/     536 unit tests (no AWS, no model calls)
 tests/cases.json       34 triage cases run against the real model by tools/triage_local.py
 tests/eval_cases.json  31 assistant evaluation cases run by tools/eval.py
 tests/docs/     test documents for updates and injection
@@ -156,7 +156,7 @@ Needs: PowerShell (or any shell), [uv](https://docs.astral.sh/uv/), the AWS CLI 
 
 ```powershell
 uv sync                                   # installs the locked dependencies into .venv
-uv run python -m pytest -q                # 534 passed; no AWS needed
+uv run python -m pytest -q                # 536 passed; no AWS needed
 
 $env:AWS_PROFILE = "personal"             # your profile name
 uv run python tools/users.py add <username> --role editor    # once per user; hidden password prompt
@@ -234,7 +234,7 @@ Same index, answer prompt and four passages per answer; only how the four are ch
 | Cost per answer | $0.0032 | $0.0032 | $0.0111 | $0.0077 |
 
 - **The phase filter does most of the work on pass rate.** Rerank moves the right passage to the top and nets one more correct answer, for 3.5 times the cost.
-- **Two later configurations** also passed 22: `improved-policy` (one passage kept for the landlord's policy), now the **assistant's default**, and `hybrid` (keyword plus vector), which ranked lower and was slower, so it is not used.
+- **Two later configurations** also passed 22: `improved-policy` (one passage kept for the landlord's policy), now the **assistant's default**, and `hybrid` (keyword plus vector), which ranked lower and was slower, so it is not used. A third, `hybrid-policy` (both together), was tried on 16 Dec: it also passed 22 and also ranked lower (MRR 0.864), so the default stays `improved-policy`.
 - **Behaviour cases passed:** document replacement changes the answer, no duplicates on re-upload, injection inside a document, failures and user isolation.
 - **Triage:** all 34 cases passed on 8 Dec (`evidence/59-full-run-extraction-v3/`).
 - **Prompts changed for measured failures:** `assistant_v2` (the model was not told today's date) and `extraction_v3` (a health condition was read as a symptom, giving P1 instead of P2).
