@@ -88,7 +88,9 @@ Unchanged text is never embedded twice (F9).
 
 The final project's app was up for under 4 hours (7 to 8 Dec), about $0.11 of hosting by this rate.
 
-It was deployed again on 15 Dec (build `20261215-192254`, account 365880543401, instance `i-078551212f0b4cd18`) for the live checks in test plan AQ and AR. **It was still running when this was written (16 Dec); at $0.72 a day, add the hours it stays up until `teardown-app.ps1` is run.** One triage case on it cost $0.0316 (no photo; inside the $0.017 to $0.032 range above, at the top).
+It was deployed twice more (stack times from CloudFormation, UTC): 8 to 9 Dec for about 1.0 hour, and **15 to 16 Dec for 6.2 hours** (19:24 to 01:39; build `20261215-192254`, account 365880543401) for the live checks in test plan AQ and AR. One triage case on the last one cost $0.0316 (no photo; inside the $0.017 to $0.032 range above, at the top).
+
+**Hosting so far: about 11 hours in three deployments, about $0.33** at $0.03 an hour (3.8 h + 1.0 h + 6.2 h). Computed from the stack times and the daily rate, not read from the bill.
 
 **Kept after teardown:** the S3 Vectors index (457 vectors) and the Guardrail, which is billed per use. Their idle cost is negligible at this size (estimate).
 
@@ -117,7 +119,7 @@ All on account 365880543401 with the `personal` profile. Model-call costs are me
 | 23-turn evaluation, `hybrid-policy` (`evidence/70`) | $0.2506 |
 | Searches probing the contained-leak question (vector 5, hybrid 4, `hybrid-policy` 3: 12 searches at $0.008) | about $0.10 |
 | On the deployed app: three assistant answers and one triage case ($0.0318 and $0.0316) | $0.0634 |
-| **Total** | **about $0.80, plus hosting** |
+| **Total** | **about $0.80, plus about $0.33 of hosting for all three deployments** |
 
 ## 6. Traps avoided
 
@@ -133,6 +135,6 @@ All on account 365880543401 with the `personal` profile. Model-call costs are me
 .\infra\teardown-vectors.ps1   -AwsProfile personal   # S3 Vectors bucket and index
 ```
 
-The app was torn down on 8 Dec (test plan T14); only the vectors and Guardrail stacks remain. Project 2's Knowledge Base is not managed from this repository.
+The app was torn down on 8 Dec (test plan T14) and again on 16 Dec at 01:39 UTC (checked: no stack, instance, address, image, table, bucket, log group, security group or role left). Only the vectors and Guardrail stacks remain, with their SSM parameters (`/gde-final/guardrail-id`, `guardrail-version`, `vector-bucket`, `vector-index`) and the LangSmith key. Project 2's Knowledge Base is not managed from this repository.
 
 The account-level budget and anomaly alerts (`infra/account-guardrails.yaml`) are deliberately kept: they protect the account, not this project.
