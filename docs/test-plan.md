@@ -800,8 +800,8 @@ The question that failed in AR3: "How many working days do we have to complete a
 
 | ID | Check | Prediction | Actual |
 |---|---|---|---|
-| AS1 | Is the RHP-8 chunk among the candidates? | **Yes, in all 3 runs**: the words "contained" and "leak" are rare in the three GOV.UK documents and appear together in that chunk, so BM25 should rank it high | |
-| AS2 | Is it kept among the 4 after the rerank? | **Yes in at least 2 of 3**. Risk: the reranker also sees RHP-4 and several guidance passages about timescales; it kept RHP-4 first before | |
-| AS3 | Same results in the 3 runs? | Same kept set each time (as in the 4 vector-only runs) | |
-| AS4 | Cost and time | About $0.008 a search; about 1 s slower than `improved` (8 Dec figure 0.9 s) | |
+| AS1 | Is the RHP-8 chunk among the candidates? | **Yes, in all 3 runs**: the words "contained" and "leak" are rare in the three GOV.UK documents and appear together in that chunk, so BM25 should rank it high | Run 16 Dec: **PASS 3/3**. The chunk was a candidate at **position 7 of 20** every time (it was absent from the vector-only candidates). Prediction right |
+| AS2 | Is it kept among the 4 after the rerank? | **Yes in at least 2 of 3**. Risk: the reranker also sees RHP-4 and several guidance passages about timescales; it kept RHP-4 first before | Run 16 Dec: **PASS**. Rerank score 0.9 (the top score) all 3 times; kept set identical each run: RHP-4, RHP-8, guidance page 31, guidance page 7. Confirmed by passage text on a 4th search (the first 3 only matched the chunk by key, and my own check printed `kept=False` because it compared the wrong identifier). Prediction right |
+| AS3 | Same results in the 3 runs? | Same kept set each time (as in the 4 vector-only runs) | Run 16 Dec: **PASS**, identical in all 4 searches |
+| AS4 | Cost and time | About $0.008 a search; about 1 s slower than `improved` (8 Dec figure 0.9 s) | Run 16 Dec: $0.0079 a search (4 searches, $0.032); keyword step 0.3 to 0.7 s, rerank 1.3 to 1.4 s. Cost right; I did not measure `improved` alongside, so the extra time is not compared. **Result: hybrid fixes this question.** Not shown to be better overall: on the 23-turn evaluation (8 Dec) it gained nothing, and it lists the whole index on every search. Not made a default |
 
