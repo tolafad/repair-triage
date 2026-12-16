@@ -115,8 +115,8 @@ All on account 365880543401 with the `personal` profile. Model-call costs are me
 | Update cases U1 to U5 re-run | about $0.10 (estimate) |
 | 23-turn evaluation after the history change (`evidence/69`) | $0.2542 |
 | 23-turn evaluation, `hybrid-policy` (`evidence/70`) | $0.2506 |
-| Searches probing the contained-leak question (vector 5, hybrid 4, `hybrid-policy` 3) | about $0.07 |
-| On the deployed app: three assistant answers and one triage case | $0.0426 |
+| Searches probing the contained-leak question (vector 5, hybrid 4, `hybrid-policy` 3: 12 searches at $0.008) | about $0.10 |
+| On the deployed app: three assistant answers and one triage case ($0.0318 and $0.0316) | $0.0634 |
 | **Total** | **about $0.80, plus hosting** |
 
 ## 6. Traps avoided
