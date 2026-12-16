@@ -794,3 +794,14 @@ Before: the instance's policy is v11, active, ready, 16 chunks, labels as at the
 
 **Risk written down:** the change alters the shared index for a few minutes. If the second replacement fails, the index would keep the 3-day text; the fix is `tools/docs.py resync` locally, which rewrites every vector from the local registry (v11, 5 days).
 
+## AS. Does hybrid search find the RHP-8 passage? (16 Dec, predictions written before the run)
+
+The question that failed in AR3: "How many working days do we have to complete a contained leak repair?". With the original policy text, the vector search's 20 candidates do not include the RHP-8 chunk (`7da20e9e`). `hybrid` adds BM25 keyword results before the rerank (F14). Config tested: `hybrid` as it exists (it has no reserved policy place). Three searches, same question, live index, account 365880543401, about $0.025.
+
+| ID | Check | Prediction | Actual |
+|---|---|---|---|
+| AS1 | Is the RHP-8 chunk among the candidates? | **Yes, in all 3 runs**: the words "contained" and "leak" are rare in the three GOV.UK documents and appear together in that chunk, so BM25 should rank it high | |
+| AS2 | Is it kept among the 4 after the rerank? | **Yes in at least 2 of 3**. Risk: the reranker also sees RHP-4 and several guidance passages about timescales; it kept RHP-4 first before | |
+| AS3 | Same results in the 3 runs? | Same kept set each time (as in the 4 vector-only runs) | |
+| AS4 | Cost and time | About $0.008 a search; about 1 s slower than `improved` (8 Dec figure 0.9 s) | |
+
