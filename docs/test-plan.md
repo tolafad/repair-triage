@@ -781,3 +781,16 @@ Found by running `mask_text` over adversarial text while reviewing `app/tracing.
 
 **Not checked:** the policy's status and labels on the instance; whether the officer-facing summary mentions the August repair (the trace scan only found it in the echoed report text). The assistant trace (23:30) was listed but not scanned.
 
+## AR. T16 on a fresh deploy: replace a document on AWS (16 Dec, predictions written before the upload)
+
+Before: the instance's policy is v11, active, ready, 16 chunks, labels as at the end of the L14 corrections (hazards `human`). Seeded folders are owned by the app user (`10001`) and writable. The vectors index is **shared with the local registry** (same `docs-index`), so this test also changes what local searches see until the original text is put back.
+
+| ID | Step | Prediction | Actual |
+|---|---|---|---|
+| AR1 | Editor replaces the policy with `tests/docs/policy-rhp8-v2.docx` (a contained leak: 3 working days, not 5) | No 500 error (the T16 fault); the document goes `processing` then `ready` as **v12**; "replaced" message; labels unchanged (human corrections kept); about 16 chunks, **few or none embedded from scratch** (most text is unchanged, so the cache covers it) | |
+| AR2 | Assistant: "How many working days do we have to complete a contained leak repair?" | **3 working days**, citing RHP-8 or RHP-4 (the U1 result of 8 and 15 Dec) | |
+| AR3 | Editor replaces it again with the original (`kb/Riverside Homes — Responsive Repairs and Hazards Policy.docx`) | v13, ready; same text as v11, so the same chunk IDs; the answer returns to **5 working days** | |
+| AR4 | Registry and index afterwards | The instance's registry says v13; the live index holds v13's vectors, the local registry still says v11, so `tools/check_index.py` will show a **version mismatch** until `tools/docs.py resync` is run locally (no model call) | |
+
+**Risk written down:** the change alters the shared index for a few minutes. If the second replacement fails, the index would keep the 3-day text; the fix is `tools/docs.py resync` locally, which rewrites every vector from the local registry (v11, 5 days).
+
